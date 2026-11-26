@@ -32,6 +32,11 @@ export function produtoDemo(id: string): ProdutoDemo | undefined {
   return POR_SKU.get(id)?.produto;
 }
 
+/** Id do nicho de um produto da demonstração pelo id/SKU; null se não for produto da demonstração. */
+export function nichoDoProduto(id: string): string | null {
+  return POR_SKU.get(id)?.nicho.id ?? null;
+}
+
 // ── Imagens ──────────────────────────────────────────────────────────────────
 
 const ARQUIVO = /^([A-Z0-9-]+)(?:~([A-Za-z0-9-]+))?\.svg$/;

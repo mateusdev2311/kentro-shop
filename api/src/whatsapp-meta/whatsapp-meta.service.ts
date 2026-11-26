@@ -5,6 +5,8 @@ import { cifrar, decifrar } from '../comum/cripto';
 import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
 import { ConfigLojaService } from '../config-loja/config-loja.service';
+import { nichoDoProduto } from '../conectores/demonstracao/nichos';
+import { IntegracoesService } from '../integracoes/integracoes.service';
 import { Produto } from '../contratos/modelo';
 import { moeda } from '../sessoes/calculo';
 import { SessoesService } from '../sessoes/sessoes.service';
@@ -80,7 +82,23 @@ export class WhatsappMetaService {
     private readonly catalogo: CatalogoService,
     private readonly configLoja: ConfigLojaService,
     private readonly sessoes: SessoesService,
+    private readonly integracoes: IntegracoesService,
   ) {}
+
+  /**
+   * Demonstração: o link do carrossel abre no ramo dos produtos escolhidos (menu, vitrine e "compre também" do
+   * mesmo ramo). Produtos de ramos diferentes mantêm o ramo do link atual. Como no painel, trocar de ramo começa
+   * um carrinho novo, para não misturar porcelanato com remédio. Fora da demonstração, nada muda.
+   */
+  private async ramoDoCarrossel(lojaId: string, chatId: string, produtos: Produto[]): Promise<{ nicho?: string; novoCarrinho: boolean }> {
+    const demo = await this.integracoes.ramosDaDemonstracao(lojaId);
+    if (!demo) return { novoCarrinho: false };
+    const atual = await this.sessoes.porChat(lojaId, chatId);
+    const ramos = new Set(produtos.map((p) => nichoDoProduto(p.id)));
+    const [unico] = ramos;
+    if (ramos.size !== 1 || !unico) return { nicho: atual?.nicho ?? undefined, novoCarrinho: false };
+    return { nicho: unico, novoCarrinho: !!atual && (atual.nicho ?? demo.padrao) !== unico };
+  }
 
   private async conta(lojaId: string): Promise<{ wabaId: string; telefoneId: string; token: string } | null> {
     const linha = await this.prisma.whatsappMeta.findUnique({ where: { lojaId } });
@@ -253,12 +271,14 @@ export class WhatsappMetaService {
     const produtos = await this.produtosDoCarrossel(lojaId, ids);
     const midias = await this.fotosParaEnvio(conta, produtos);
     // O link vem depois das fotos: foto com problema não deixa link novo para trás.
+    const { nicho, novoCarrinho } = await this.ramoDoCarrossel(lojaId, pedido.chatId, produtos);
     const { sessao } = await this.sessoes.criarOuReaproveitar(
       lojaId,
       { chatId: pedido.chatId, nome: pedido.nome ?? '', telefone },
       pedido.atendente ?? '',
-      { filtro: { produtoIds: ids } },
+      { filtro: { produtoIds: ids }, nicho },
       pedido.autor,
+      novoCarrinho,
     );
     const token = sessao.url.split('/c/')[1];
     const { mostrarPrecos } = await this.configLoja.obter(lojaId);

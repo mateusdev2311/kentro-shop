@@ -3,7 +3,8 @@ import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { criarAppDeTeste } from './app';
 import { lojaIntegrada, LojaDeTeste } from './apoio-sessao';
-import { PRODUTOS_FALSOS, reiniciarFalso } from './conectores/conector-falso';
+import { conectorFalso, PRODUTOS_FALSOS, reiniciarFalso } from './conectores/conector-falso';
+import { conectorDemonstracao } from '../src/conectores/demonstracao/demonstracao.conector';
 import { limparBanco } from './limpar';
 import { tipoDaImagem } from '../src/integracoes/fotos.service';
 import { ClienteMeta, erroDaMeta, ErroMeta, FotoMeta, RespostaMeta } from '../src/whatsapp-meta/cliente-meta';
@@ -67,7 +68,7 @@ describe('carrossel pelo WhatsApp oficial', () => {
   };
 
   beforeAll(async () => {
-    app = await criarAppDeTeste({}, { clienteMeta: meta });
+    app = await criarAppDeTeste({}, { clienteMeta: meta, conectores: [conectorFalso, conectorDemonstracao] });
   });
   beforeEach(async () => {
     reiniciarFalso();
@@ -214,6 +215,34 @@ describe('carrossel pelo WhatsApp oficial', () => {
       const vitrine = await http().get(`/v1/catalogo/${token}/produtos?selecao=1`).set('X-Forwarded-For', '10.150.0.1');
       expect(vitrine.body.itens.map((p: { id: string }) => p.id)).toEqual(['id-A1', 'id-B2']);
       expect(r.body.sessao.eventos[0].texto).toBe('Carrossel com 2 produtos enviado pelo atendente');
+    });
+
+    it('demonstração: o link abre no ramo dos produtos; trocar de ramo começa um carrinho novo', async () => {
+      await admin('put', '/v1/loja/integracao').send({ plataforma: 'demonstracao', credenciais: { codigo: 'demo' } });
+      const doLink = (url: string) => {
+        const token = String(url).split('/c/')[1];
+        const get = (rota: string) => http().get(`/v1/catalogo/${token}/${rota}`).set('X-Forwarded-For', '10.150.0.2');
+        return { categorias: async () => (await get('categorias')).body.map((c: { id: string }) => c.id) as string[], sugestoes: async () => (await get('sugestoes')).body.map((p: { id: string }) => p.id) as string[] };
+      };
+      const pet = await atendimento('post', '/v1/sessoes').send({ chatId: '100', nome: 'Ana', nicho: 'petshop' });
+      expect(pet.body.nicho).toBe('petshop');
+
+      // Produtos da farmácia: o link é da farmácia (menu e "compre também" dela) e o carrinho do pet shop é encerrado.
+      const r = await enviar({ produtoIds: ['FAR-DIP-500', 'FAR-PAR-750'] });
+      expect(r.body).toMatchObject({ quantidade: 2 });
+      expect(r.body.sessao.nicho).toBe('farmacia');
+      expect(r.body.sessao.id).not.toBe(pet.body.id);
+      expect((await prisma.sessao.findUniqueOrThrow({ where: { id: pet.body.id } })).status).toBe('expirado');
+      const link = doLink(r.body.url);
+      expect(await link.categorias()).toContain('far-med');
+      const sugestoes = await link.sugestoes();
+      expect(sugestoes.length).toBeGreaterThan(0);
+      expect(sugestoes.every((id) => id.startsWith('FAR-'))).toBe(true);
+
+      // Ramos misturados: mantém o ramo e o carrinho do link atual.
+      await prisma.eventoSessao.deleteMany({ where: { tipo: 'carrossel' } });
+      const misto = await enviar({ produtoIds: ['FAR-IBU-400', 'PRC-6060-CAL'] });
+      expect(misto.body.sessao).toMatchObject({ id: r.body.sessao.id, nicho: 'farmacia' });
     });
 
     it('produto com variações mostra o menor preço; loja sem preço manda "sob consulta"', async () => {
