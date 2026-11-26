@@ -10,6 +10,7 @@ import { moeda } from '../sessoes/calculo';
 import { SessoesService } from '../sessoes/sessoes.service';
 import { SessaoCompleta } from '../sessoes/tipos';
 import { CLIENTE_META, ClienteMeta, ErroMeta, FotoMeta, RespostaMeta } from './cliente-meta';
+import { fotoGenerica } from './foto-generica';
 
 // Carrossel de imagem da API oficial do WhatsApp: foto, nome e preço em cada cartão, com um botão para o link de
 // compra do atendimento. Não usa o catálogo da Meta. O template é aprovado uma vez para cada quantidade de cartões.
@@ -144,15 +145,18 @@ export class WhatsappMetaService {
     });
   }
 
-  /** Foto real da loja para a Meta avaliar o template. */
+  /**
+   * Foto para a Meta avaliar o template: uma da loja quando houver, senão uma imagem neutra. É só exemplo — cada
+   * envio leva as fotos dos produtos escolhidos —, então a falta de foto no catálogo não impede criar os templates.
+   */
   private async fotoDeExemplo(lojaId: string): Promise<FotoMeta> {
-    const { itens } = await this.catalogo.listarProdutos(lojaId, { pagina: 1 });
+    const { itens } = await this.catalogo.listarProdutos(lojaId, { pagina: 1 }).catch(() => ({ itens: [] as Produto[] }));
     for (const p of itens) {
       const url = fotoDe(p);
       const foto = url ? await this.meta.baixarFoto(url) : null;
       if (foto) return foto;
     }
-    throw invalido('Não achei foto em JPG ou PNG no começo do catálogo para mandar de exemplo à Meta. Sincronize as fotos e tente de novo.');
+    return fotoGenerica();
   }
 
   private corpoDoTemplate(cartoes: number, handle: string): RespostaMeta {

@@ -4,7 +4,7 @@ import { Prisma, Sessao as SessaoBanco } from '@prisma/client';
 import { ConfigApp, CONFIG_APP } from '../comum/config';
 import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
-import { ConfigLojaService } from '../config-loja/config-loja.service';
+import { ConfigLojaService, LojaRetirada } from '../config-loja/config-loja.service';
 import { calcularTotais, resumoDoPedido } from './calculo';
 import { Checkout, Cliente, EnderecoContato, EventoPublico, FiltroLink, ItemPublico, PedidoNaLoja, SessaoCompleta, SessaoPublica, StatusSessao, Totais } from './tipos';
 
@@ -18,6 +18,19 @@ const ABERTOS: StatusSessao[] = ['link_enviado', 'navegando'];
 const MENSAGEM_LINK_INVALIDO = 'Este link não está mais disponível. Peça um novo link no WhatsApp.';
 
 export const linkInvalido = () => new ErroApi(404, 'LINK_INVALIDO', MENSAGEM_LINK_INVALIDO);
+
+/** Validade da compra no totem: a tela volta ao início bem antes disso; aqui é só a garantia. */
+export const VALIDADE_TOTEM_MS = 60 * 60_000;
+
+export const totemIndisponivel = () => new ErroApi(409, 'TOTEM_INDISPONIVEL', 'Este totem não está recebendo pedidos agora. Procure um atendente.');
+
+export interface TotemDaSessao {
+  nome: string;
+  /** A loja de retirada do totem (null = apagada da configuração). */
+  loja: LojaRetirada | null;
+  /** Ativo e com a loja de retirada: dá para finalizar. */
+  disponivel: boolean;
+}
 
 export type Autor = EventoPublico['autor'];
 
@@ -146,6 +159,48 @@ export class SessoesService {
       },
     });
     return { sessao: await this.completa(criada.id), linkNovo: true };
+  }
+
+  /**
+   * Compra nova no totem: cada toque em "começar" é uma sessão própria (nunca reaproveita, ao contrário do link do
+   * atendimento), sem contato e com validade curta. O chatId só marca a origem; não há conversa por trás.
+   */
+  async criarParaTotem(totem: { id: string; lojaId: string; nome: string }): Promise<{ token: string; expiraEm: string }> {
+    const criada = await this.prisma.sessao.create({
+      data: {
+        lojaId: totem.lojaId,
+        token: randomBytes(24).toString('base64url'),
+        chatId: `totem:${totem.id}`,
+        totemId: totem.id,
+        cliente: { nome: '', telefone: '' } as unknown as Prisma.InputJsonValue,
+        totais: calcularTotais([], null) as unknown as Prisma.InputJsonValue,
+        expiraEm: new Date(Date.now() + VALIDADE_TOTEM_MS),
+        origem: 'totem',
+        geradoPor: totem.nome.trim().slice(0, 120),
+        eventos: { create: { tipo: 'link', texto: `Compra iniciada no totem ${totem.nome}`, autor: 'sistema' } },
+      },
+    });
+    return { token: criada.token, expiraEm: criada.expiraEm.toISOString() };
+  }
+
+  /**
+   * O totem da sessão, com a loja de retirada dele. null = não é do totem. Totem removido, desativado ou com a loja
+   * de retirada apagada da configuração: `disponivel` false (a compra não pode ser finalizada).
+   */
+  async totemDaSessao(sessao: Pick<SessaoBanco, 'origem' | 'totemId'>): Promise<TotemDaSessao | null> {
+    if (sessao.origem !== 'totem') return null;
+    const totem = sessao.totemId ? await this.prisma.totem.findUnique({ where: { id: sessao.totemId } }) : null;
+    if (!totem) return { nome: '', loja: null, disponivel: false };
+    const { lojasRetirada } = await this.configLoja.obter(totem.lojaId);
+    const loja = lojasRetirada.find((l) => l.id === totem.lojaRetiradaId) ?? null;
+    return { nome: totem.nome, loja, disponivel: totem.ativo && !!loja };
+  }
+
+  /** A tela do totem voltou ao início (tempo parado ou "cancelar"): a compra aberta deixa de valer. */
+  async encerrarDoTotem(sessao: SessaoBanco): Promise<void> {
+    if (sessao.origem !== 'totem') throw new ErroApi(409, 'SO_NO_TOTEM', 'Só a compra do totem pode ser encerrada assim.');
+    const mudou = await this.prisma.sessao.updateMany({ where: { id: sessao.id, status: { in: ABERTOS } }, data: { status: 'expirado' } });
+    if (mudou.count) await this.registrar(sessao.id, 'encerrou', 'Compra no totem encerrada sem pedido', 'sistema');
   }
 
   /** O link atual vai para o histórico (os mais antigos além de MAX_LINKS deixam de valer) e o novo assume. */

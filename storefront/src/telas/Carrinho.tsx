@@ -7,6 +7,8 @@ interface Props {
   carrinho: EstadoCarrinho;
   aoContinuar: () => void;
   aoFechar: () => void;
+  /** Totem da loja: sem entrega e pago no caixa. */
+  noTotem?: boolean;
 }
 
 /** Linhas do carrinho: dados (nome, preço) do servidor e quantidade da tela (otimista). */
@@ -24,7 +26,7 @@ export function subtotalDaTela(carrinho: EstadoCarrinho): number {
   return Math.round(linhasDoCarrinho(carrinho).reduce((s, i) => s + i.precoUnitario * i.quantidade, 0) * 100) / 100;
 }
 
-export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
+export function Carrinho({ carrinho, aoContinuar, aoFechar, noTotem = false }: Props) {
   const linhas = linhasDoCarrinho(carrinho);
   if (!linhas.length) {
     const atualizando = carrinho.pendente && carrinho.totalItens > 0;
@@ -102,10 +104,12 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
             </span>
             <span>{brl(subtotal)}</span>
           </div>
-          <div>
-            <span>Entrega</span>
-            <span class="dica">calculada no próximo passo</span>
-          </div>
+          {!noTotem && (
+            <div>
+              <span>Entrega</span>
+              <span class="dica">calculada no próximo passo</span>
+            </div>
+          )}
           <div class="total">
             <span>Total</span>
             <span>{brl(subtotal)}</span>
@@ -123,7 +127,11 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
         Continuar
       </button>
       <p class="dica" style={{ textAlign: 'center' }}>
-        {comPreco ? 'Nada é cobrado agora. Um atendente confirma o pedido com você.' : 'O atendente envia os valores pela conversa.'}
+        {noTotem
+          ? 'Nada é cobrado agora. Você paga no caixa da loja.'
+          : comPreco
+            ? 'Nada é cobrado agora. Um atendente confirma o pedido com você.'
+            : 'O atendente envia os valores pela conversa.'}
       </p>
     </div>
   );

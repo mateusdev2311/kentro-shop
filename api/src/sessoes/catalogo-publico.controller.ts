@@ -73,12 +73,30 @@ export class CatalogoPublicoController {
 
   @Get('abrir')
   async abrir(@Param('token') token: string, @Req() req: RequisicaoDoCliente) {
-    const [sessao, config] = await Promise.all([this.sessoes.abrir(token), this.configLoja.obter(req.sessao.lojaId)]);
-    const historico = await this.clientes.historico(req.sessao.lojaId, sessao.cliente);
+    const [sessao, config, totem] = await Promise.all([this.sessoes.abrir(token), this.configLoja.obter(req.sessao.lojaId), this.sessoes.totemDaSessao(req.sessao)]);
+    // Totem: o próximo cliente não pode ver nada do anterior (sem histórico nem endereços).
+    const historico = totem ? { enderecos: [], pedidos: [] } : await this.clientes.historico(req.sessao.lojaId, sessao.cliente);
     const mostrarPrecos = precosVisiveis(sessao, config.mostrarPrecos);
     // Pedido criado na loja: o checkout pede o e-mail e termina no link de pagamento da plataforma; ou, com
     // pagamento na entrega (ex.: ERP da farmácia), pede a forma de pagamento e o pedido entra direto na loja.
     const pedido = mostrarPrecos ? await this.integracoes.pedidoNaPlataforma(req.sessao.lojaId, config.modoPedido) : null;
+    if (totem) {
+      // Só retirada na loja do totem, paga no caixa: a tela do totem não oferece entrega nem frete.
+      return {
+        pedidoNaLoja: !!pedido,
+        pagamentoNaEntrega: !!pedido?.pagamentoNaEntrega,
+        sessao: mostrarPrecos ? sessao : sessaoSemPreco(sessao),
+        historico,
+        filtro: sessao.filtro,
+        restrito: false,
+        mostrarPrecos,
+        tema: config.tema,
+        entrega: { habilitada: false },
+        retirada: { habilitada: !!totem.loja, lojas: totem.loja ? [totem.loja] : [] },
+        frete: { regra: 'a_combinar' },
+        totem: { nome: totem.nome, loja: totem.loja, disponivel: totem.disponivel && !!pedido?.pagamentoNaEntrega },
+      };
+    }
     return {
       pedidoNaLoja: !!pedido,
       pagamentoNaEntrega: !!pedido?.pagamentoNaEntrega,
@@ -229,6 +247,14 @@ export class CatalogoPublicoController {
   async frete(@Param('token') token: string, @Req() req: RequisicaoDoCliente, @Body() dto: FreteDto) {
     const cotacao = await this.carrinho.cotarFrete(token, dto.cep);
     return (await this.mostrar(req)) ? cotacao : { titulo: 'Frete a combinar', valor: null };
+  }
+
+  /** Totem: a tela voltou ao início sem pedido (tempo parado ou "cancelar"). A compra deixa de valer. */
+  @Post('encerrar')
+  @HttpCode(200)
+  async encerrar(@Req() req: RequisicaoDoCliente) {
+    await this.sessoes.encerrarDoTotem(req.sessao);
+    return { ok: true };
   }
 
   @Post('finalizar')

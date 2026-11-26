@@ -15,8 +15,8 @@ const MAX_PRODUTOS = 15;
 const MAX_FINALIZADOS = 50_000;
 const CANCELADOS = new Set(['CANCELADO', 'CANCELLED', 'CANCELED']);
 
-export type Origem = 'atendente' | 'ia' | 'ura';
-const ORIGENS: Origem[] = ['ia', 'ura', 'atendente'];
+export type Origem = 'atendente' | 'ia' | 'ura' | 'totem';
+const ORIGENS: Origem[] = ['ia', 'ura', 'totem', 'atendente'];
 
 export interface Numeros {
   /** Links gerados (atendimentos novos) no período. */
@@ -44,6 +44,8 @@ export interface Relatorio {
   porOrigem: (Numeros & { origem: Origem })[];
   /** Atendentes que geraram links ou fecharam pedidos pelo painel. */
   porAtendente: (Numeros & { nome: string; fechadosNoPainel: number; valorNoPainel: number })[];
+  /** Totens de autoatendimento (pelo nome que o totem tinha na compra). */
+  porTotem: (Numeros & { nome: string })[];
   quemFinalizou: { cliente: { pedidos: number; valor: number }; atendente: { pedidos: number; valor: number } };
   porDia: { dia: string; links: number; pedidos: number; valor: number }[];
   produtos: { nome: string; quantidade: number; valor: number; pedidos: number }[];
@@ -154,15 +156,24 @@ export class RelatoriosService {
       if (!linha) atendentes.set(chave, (linha = { ...vazio(), fechadosNoPainel: 0, valorNoPainel: 0 }));
       return linha;
     };
-    const origemDe = (o: string): Origem => (o === 'ia' || o === 'ura' ? o : 'atendente');
+    const totens = new Map<string, Numeros>();
+    const doTotem = (nome: string) => {
+      const chave = nome.trim() || SEM_NOME;
+      let linha = totens.get(chave);
+      if (!linha) totens.set(chave, (linha = vazio()));
+      return linha;
+    };
+    const origemDe = (o: string): Origem => (o === 'ia' || o === 'ura' || o === 'totem' ? o : 'atendente');
 
     for (const g of links) {
       porOrigem.get(origemDe(g.origem))!.links += g._count._all;
       if (origemDe(g.origem) === 'atendente') doAtendente(g.geradoPor).links += g._count._all;
+      if (origemDe(g.origem) === 'totem') doTotem(g.geradoPor).links += g._count._all;
     }
     for (const g of convertidos) {
       porOrigem.get(origemDe(g.origem))!.convertidos += g._count._all;
       if (origemDe(g.origem) === 'atendente') doAtendente(g.geradoPor).convertidos += g._count._all;
+      if (origemDe(g.origem) === 'totem') doTotem(g.geradoPor).convertidos += g._count._all;
     }
 
     const resumo: Relatorio['resumo'] = { ...vazio(), abertos, ticketMedio: 0, cancelados: 0, valorCancelado: 0, entrega: 0, retirada: 0, naLoja: 0 };
@@ -215,8 +226,8 @@ export class RelatoriosService {
       const o = porOrigem.get(origem)!;
       o.pedidos += 1;
       o.valor += total;
-      if (origem === 'atendente') {
-        const a = doAtendente(s.geradoPor);
+      if (origem === 'atendente' || origem === 'totem') {
+        const a = origem === 'totem' ? doTotem(s.geradoPor) : doAtendente(s.geradoPor);
         a.pedidos += 1;
         a.valor += total;
       }
@@ -252,6 +263,9 @@ export class RelatoriosService {
       porAtendente: [...atendentes.entries()]
         .map(([nome, n]) => ({ nome, ...n, valor: centavos(n.valor), valorNoPainel: centavos(n.valorNoPainel) }))
         .sort((a, b) => b.valor + b.valorNoPainel - (a.valor + a.valorNoPainel) || b.links - a.links || a.nome.localeCompare(b.nome, 'pt-BR')),
+      porTotem: [...totens.entries()]
+        .map(([nome, n]) => ({ nome, ...n, valor: centavos(n.valor) }))
+        .sort((a, b) => b.valor - a.valor || b.links - a.links || a.nome.localeCompare(b.nome, 'pt-BR')),
       quemFinalizou,
       porDia: [...diaria.entries()].map(([dia, n]) => ({ dia, ...n, valor: centavos(n.valor) })),
       produtos: produtos.map((r) => ({ nome: r.nome, quantidade: Number(r.quantidade), valor: centavos(Number(r.valor)), pedidos: Number(r.pedidos) })),

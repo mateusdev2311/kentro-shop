@@ -10,7 +10,9 @@ import { pedidoAberto, type Abertura, type Banner, type Categoria, type CorpoFin
 import { Banners } from './telas/Banners';
 import { Carrinho, linhasDoCarrinho, subtotalDaTela } from './telas/Carrinho';
 import { Checkout } from './telas/Checkout';
+import { CheckoutTotem } from './telas/CheckoutTotem';
 import { Confirmado } from './telas/Confirmado';
+import { ConfirmadoTotem } from './telas/ConfirmadoTotem';
 import { Detalhe } from './telas/Detalhe';
 import { Diferencas } from './telas/Diferencas';
 import { LinkInvalido } from './telas/LinkInvalido';
@@ -20,6 +22,8 @@ export interface Dependencias {
   api: Api;
   buscarCep: (cep: string) => Promise<EnderecoCep | null>;
   documento?: DocumentoVisivel | null;
+  /** Compra no totem da loja física: o App avisa quando a tela deve voltar ao início. */
+  totem?: { recomecar: () => void };
 }
 
 const ATRASO_BUSCA = 400;
@@ -29,7 +33,7 @@ const TITULO_VITRINE_INICIAL = 'Mais vendidos';
 
 type Painel = null | 'carrinho' | 'checkout' | 'diferencas';
 
-export function App({ api, buscarCep, documento }: Dependencias) {
+export function App({ api, buscarCep, documento, totem }: Dependencias) {
   const [, setVersaoTela] = useState(0);
   const redesenhar = () => setVersaoTela((n) => n + 1);
   const [abertura, setAbertura] = useState<Abertura | null>(null);
@@ -174,11 +178,27 @@ export function App({ api, buscarCep, documento }: Dependencias) {
     document.body.classList.toggle('travado', !!detalhe || !!painel);
   }, [detalhe, painel]);
 
+  /** No totem, fechar a confirmação do pedido é começar a compra do próximo cliente. */
+  const fecharPainel = () => (totem && finalizado ? totem.recomecar() : setPainel(null));
+
+  // Totem: o primeiro toque em "cancelar" pede confirmação na própria tela (um segundo toque em até 4 s).
+  const [cancelando, setCancelando] = useState(false);
+  useEffect(() => {
+    if (!cancelando) return;
+    const t = setTimeout(() => setCancelando(false), 4000);
+    return () => clearTimeout(t);
+  }, [cancelando]);
+  function cancelarCompra() {
+    if (!totem) return;
+    if (!cancelando && carrinho.totalItens > 0) return setCancelando(true);
+    totem.recomecar();
+  }
+
   useEffect(() => {
     const aoTecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (detalhe) setDetalhe(null);
-      else if (painel) setPainel(null);
+      else if (painel) fecharPainel();
     };
     document.addEventListener('keydown', aoTecla);
     return () => document.removeEventListener('keydown', aoTecla);
@@ -212,6 +232,8 @@ export function App({ api, buscarCep, documento }: Dependencias) {
   }
 
   // ── Telas ────────────────────────────────────────────
+  if (erroAbertura && totem && !erroAbertura.podeTentar)
+    return <LinkInvalido mensagem="Esta compra não está mais disponível. Toque para começar outra." aoTentarDeNovo={totem.recomecar} />;
   if (erroAbertura) return <LinkInvalido mensagem={erroAbertura.mensagem} aoTentarDeNovo={erroAbertura.podeTentar ? () => void abrir() : undefined} />;
   if (!abertura || !carrinho.sessao) return <p class="carregando">Carregando…</p>;
 
@@ -261,9 +283,11 @@ export function App({ api, buscarCep, documento }: Dependencias) {
 
   let conteudoPainel = null;
   if (painel) {
-    if (finalizado) conteudoPainel = <Confirmado sessao={sessao} />;
+    if (finalizado) conteudoPainel = totem ? <ConfirmadoTotem sessao={sessao} aoNovaCompra={totem.recomecar} /> : <Confirmado sessao={sessao} />;
     else if (painel === 'diferencas' && diferencas)
       conteudoPainel = <Diferencas diferencas={diferencas.lista} aoConfirmar={() => finalizar(diferencas.corpo)} aoVoltar={() => setPainel('carrinho')} />;
+    else if (painel === 'checkout' && linhasDoCarrinho(carrinho).length && totem)
+      conteudoPainel = <CheckoutTotem abertura={abertura} subtotal={subtotalDaTela(carrinho)} aoEnviar={finalizar} aoVoltar={() => setPainel('carrinho')} />;
     else if (painel === 'checkout' && linhasDoCarrinho(carrinho).length)
       conteudoPainel = (
         <Checkout
@@ -276,7 +300,7 @@ export function App({ api, buscarCep, documento }: Dependencias) {
           aoVoltar={() => setPainel('carrinho')}
         />
       );
-    else conteudoPainel = <Carrinho carrinho={carrinho} aoContinuar={() => setPainel('checkout')} aoFechar={() => setPainel(null)} />;
+    else conteudoPainel = <Carrinho carrinho={carrinho} aoContinuar={() => setPainel('checkout')} aoFechar={() => setPainel(null)} noTotem={!!totem} />;
   }
 
   return (
@@ -294,8 +318,13 @@ export function App({ api, buscarCep, documento }: Dependencias) {
           )}
           <div>
             <strong>{abertura.tema.nome}</strong>
-            <small>{finalizado ? 'Pedido enviado ao atendente' : 'Catálogo exclusivo'}</small>
+            <small>{totem ? (finalizado ? 'Pedido enviado à loja' : 'Autoatendimento') : finalizado ? 'Pedido enviado ao atendente' : 'Catálogo exclusivo'}</small>
           </div>
+          {totem && !finalizado && (
+            <button type="button" class={`botao totem-cancelar${cancelando ? ' confirmar' : ''}`} onClick={cancelarCompra}>
+              {cancelando ? 'Toque de novo para cancelar' : 'Cancelar compra'}
+            </button>
+          )}
         </div>
       </header>
       <div class="topo">
@@ -366,7 +395,17 @@ export function App({ api, buscarCep, documento }: Dependencias) {
             </button>
           </section>
         )}
-        {!busca && !categoria && !emSelecao && abertura.tema.destaque !== false && (
+        {!busca && !categoria && !emSelecao && totem && (
+          <section class="destaque totem-destaque">
+            <div>
+              <h1>
+                Escolha os produtos <em>e finalize aqui.</em>
+              </h1>
+              <p class="destaque-texto">Depois é só pagar no caixa e retirar. Toque em um produto para ver os detalhes.</p>
+            </div>
+          </section>
+        )}
+        {!busca && !categoria && !emSelecao && !totem && abertura.tema.destaque !== false && (
           <section class="destaque">
             <div>
               <p class="destaque-rotulo">
@@ -454,6 +493,7 @@ export function App({ api, buscarCep, documento }: Dependencias) {
             erro={erroLista}
             aoCarregarMais={carregarMais}
             layout={abertura.tema.layout ?? 'grade'}
+            noTotem={!!totem}
           />
         )}
         {emSelecao && noFimDaSelecao && sugestoes !== null && (
@@ -495,9 +535,9 @@ export function App({ api, buscarCep, documento }: Dependencias) {
 
       {painel && (
         <div class="painel">
-          <div class="painel-fundo" onClick={() => setPainel(null)} />
+          <div class="painel-fundo" onClick={fecharPainel} />
           <section class="painel-folha lateral" role="dialog" aria-modal="true" aria-labelledby="carrinho-titulo">
-            <button type="button" class="fechar" aria-label="Fechar" onClick={() => setPainel(null)}>
+            <button type="button" class="fechar" aria-label="Fechar" onClick={fecharPainel}>
               ×
             </button>
             {conteudoPainel}

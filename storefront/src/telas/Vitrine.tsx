@@ -13,13 +13,19 @@ interface Props {
   erro: string;
   aoCarregarMais: () => void;
   layout?: 'grade' | 'lista';
+  /** Totem da loja: sem conversa no WhatsApp para indicar. */
+  noTotem?: boolean;
 }
 
-export function Vitrine({ produtos, noCarrinho, aoAbrir, temMais, carregando, erro, aoCarregarMais, layout = 'grade' }: Props) {
+export function Vitrine({ produtos, noCarrinho, aoAbrir, temMais, carregando, erro, aoCarregarMais, layout = 'grade', noTotem = false }: Props) {
   if (!produtos.length) {
     if (carregando) return <p class="carregando">Carregando produtos…</p>;
     if (erro) return <p class="vazio">{erro}</p>;
-    return <p class="vazio">Nenhum produto encontrado. Tente outra palavra ou fale com a gente no WhatsApp.</p>;
+    return (
+      <p class="vazio">
+        Nenhum produto encontrado. {noTotem ? 'Tente outra palavra ou peça ajuda a um atendente.' : 'Tente outra palavra ou fale com a gente no WhatsApp.'}
+      </p>
+    );
   }
   return (
     <>

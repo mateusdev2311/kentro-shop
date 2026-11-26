@@ -96,6 +96,7 @@ describe('relatórios de vendas (aba Relatórios do admin)', () => {
     expect(rel.porOrigem).toEqual([
       { origem: 'ia', links: 1, convertidos: 1, pedidos: 1, valor: 129.9 },
       { origem: 'ura', links: 1, convertidos: 0, pedidos: 0, valor: 0 },
+      { origem: 'totem', links: 0, convertidos: 0, pedidos: 0, valor: 0 },
       { origem: 'atendente', links: 3, convertidos: 2, pedidos: 2, valor: 389.7 },
     ]);
     expect(rel.porAtendente).toEqual([

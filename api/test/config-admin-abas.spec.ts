@@ -492,6 +492,81 @@ describe('abas de configuração do Admin', () => {
     });
   });
 
+  describe('Totens de autoatendimento', () => {
+    const chamadasDe = (metodo: string, trecho: string) => t.chamadas.filter((c) => c.method === metodo && c.url.endsWith(trecho));
+    const comLojas = {
+      status: 200,
+      body: { ...configuracoes.body, lojasRetirada: [{ id: 'centro', nome: 'Loja Centro', endereco: 'Rua B, 2', horario: '', orientacoes: '' }, { id: 'sul', nome: 'Loja Sul', endereco: 'Rua C, 3', horario: '', orientacoes: '' }] },
+    };
+    const totem = { id: 't1', nome: 'Entrada', url: 'https://api.teste/totem/abc123abc123abc123abc123', lojaRetiradaId: 'centro', loja: { id: 'centro', nome: 'Loja Centro' }, ativo: true, criadoEm: '2026-11-25T12:00:00.000Z' };
+    const lista = (pendencias: string[], totens: object[]) => ({ status: 200, body: { pendencias, totens } });
+
+    it('lista os totens com o link, avisa o que falta na loja e cria um totem na loja escolhida', async () => {
+      t = await abrir({
+        'GET /v1/loja/configuracoes': comLojas,
+        'GET /v1/loja/totens': lista(['Ligue a criação do pedido no sistema da loja.'], [totem]),
+        'POST /v1/loja/totens': { status: 201, body: { ...totem, id: 't2', nome: 'Caixa 2' } },
+      });
+      await t.clicar('botao-aba-totens');
+      await t.esperar(5);
+      expect(t.visivel('aba-totens')).toBe(true);
+      expect(t.visivel('tot-pendencias')).toBe(true);
+      expect(t.texto('tot-pendencias')).toBe('Os totens ainda não vendem. Ligue a criação do pedido no sistema da loja.');
+      const item = t.document.querySelector('[data-totem="t1"]')!;
+      expect(item.textContent).toContain('Entrada');
+      expect(item.textContent).toContain('Ligado · Paga e retira em Loja Centro');
+      expect(item.querySelector('code')!.textContent).toBe(totem.url);
+      expect([...t.document.querySelectorAll('#tot-loja option')].map((o) => o.textContent)).toEqual(['Loja Centro', 'Loja Sul']);
+
+      (item.querySelector('button.suave') as HTMLButtonElement).click();
+      await t.esperar(2);
+      expect(t.copiados).toEqual([totem.url]);
+
+      await t.clicar('btn-criar-totem');
+      expect(t.texto('resultado-totens')).toBe('Dê um nome ao totem (ex.: Totem da entrada).');
+      t.preencher('tot-nome', ' Caixa 2 ');
+      escolher(t, 'tot-loja', 'sul');
+      await t.clicar('btn-criar-totem');
+      await t.esperar(5);
+      expect(chamadasDe('POST', '/v1/loja/totens').map((c) => JSON.parse(c.body!))).toEqual([{ nome: 'Caixa 2', lojaRetiradaId: 'sul' }]);
+      expect(t.texto('resultado-totens')).toBe('Totem criado. Copie o link e abra no tablet.');
+      expect(t.valor('tot-nome')).toBe('');
+    });
+
+    it('sem loja de retirada cadastrada: não deixa criar e diz onde cadastrar', async () => {
+      t = await abrir({ 'GET /v1/loja/totens': lista([], []) });
+      await t.clicar('botao-aba-totens');
+      await t.esperar(5);
+      expect(t.visivel('tot-sem-loja')).toBe(true);
+      expect((t.document.getElementById('btn-criar-totem') as HTMLButtonElement).disabled).toBe(true);
+      expect(t.visivel('tot-vazio')).toBe(true);
+      expect(t.visivel('tot-pendencias')).toBe(false);
+    });
+
+    it('desliga, troca a loja e remove (com confirmação)', async () => {
+      t = await abrir({
+        'GET /v1/loja/configuracoes': comLojas,
+        'GET /v1/loja/totens': lista([], [totem]),
+        'PATCH /v1/loja/totens/t1': { status: 200, body: totem },
+        'DELETE /v1/loja/totens/t1': { status: 200, body: { ok: true } },
+      });
+      await t.clicar('botao-aba-totens');
+      await t.esperar(5);
+      const botoes = () => [...t.document.querySelectorAll('[data-totem="t1"] button')] as HTMLButtonElement[];
+      botoes().find((b) => b.textContent === 'Desligar')!.click();
+      await t.esperar(5);
+      const select = t.document.querySelector('[data-totem="t1"] select') as HTMLSelectElement;
+      select.value = 'sul';
+      select.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
+      await t.esperar(5);
+      expect(chamadasDe('PATCH', '/v1/loja/totens/t1').map((c) => JSON.parse(c.body!))).toEqual([{ ativo: false }, { lojaRetiradaId: 'sul' }]);
+      botoes().find((b) => b.textContent === 'Remover')!.click();
+      await t.esperar(5);
+      expect(chamadasDe('DELETE', '/v1/loja/totens/t1')).toHaveLength(1);
+      expect(t.texto('resultado-totens')).toBe('Totem removido.');
+    });
+  });
+
   describe('Aparência: vitrine da página inicial', () => {
     const produto = (id: string, nome: string) => ({ id, nome, sku: `S${id}`, imagens: [] });
     const comVitrine = (ids: string[], titulo?: string) => ({

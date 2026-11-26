@@ -288,6 +288,18 @@
   .vitrine-lista .vitrine-nome { flex: 1 1 180px; min-width: 0; }
   .vitrine-lista .vitrine-nome small { display: block; opacity: .7; }
   .vitrine-lista .vitrine-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .totens-lista { display: grid; gap: 10px; margin: 0 0 8px; padding: 0; list-style: none; }
+  .totens-lista:empty { display: none; }
+  .totens-lista li { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); }
+  .totens-lista .totem-nome strong { display: block; }
+  .totens-lista .totem-nome small { color: var(--ext-color-text-muted); font-size: .88em; }
+  .totens-lista li.desligado .totem-nome strong { color: var(--ext-color-text-muted); }
+  .totens-lista code {
+    padding: 8px 10px; border-radius: var(--ks-r-p); background: var(--ks-superficie-2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .84em; word-break: break-all;
+  }
+  .totens-lista .totem-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .totens-lista .totem-acoes select { width: auto; max-width: 240px; }
   .lista-simples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .lista-simples label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 12px; font-weight: 400; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); cursor: pointer; }
   .lista-simples label:has(input:checked) { background: var(--ks-superficie); color: var(--ext-color-text-muted); }
@@ -452,6 +464,7 @@
       <button type="button" id="botao-aba-ia" data-aba="ia"><svg class="ic"><use href="#i-faisca"/></svg>IA</button>
       <button type="button" id="botao-aba-whatsapp" data-aba="whatsapp"><svg class="ic"><use href="#i-plug"/></svg>WhatsApp</button>
       <button type="button" id="botao-aba-automacao" data-aba="automacao"><svg class="ic"><use href="#i-chave"/></svg>URA</button>
+      <button type="button" id="botao-aba-totens" data-aba="totens"><svg class="ic"><use href="#i-sacola"/></svg>Totens</button>
     </nav>
 
     <section id="aba-integracao" class="cartao">
@@ -855,6 +868,34 @@
         <button type="button" class="principal" id="btn-gerar-chave-automacao"><svg class="ic"><use href="#i-chave"/></svg><span id="auto-rotulo-gerar">Gerar chave de automação</span></button>
         <button type="button" class="perigo" id="btn-desativar-automacao" hidden>Desativar chave</button>
       </div>
+    </section>
+
+    <section id="aba-totens" class="cartao" hidden>
+      <div class="cartao-cabeca">
+        <h2>Totens de autoatendimento</h2>
+        <p>Um tablet na loja com o catálogo: o cliente escolhe os produtos, finaliza e paga no caixa. O pedido entra direto no sistema da loja, sem atendente.</p>
+      </div>
+      <div id="tot-pendencias" class="aviso destaque" hidden></div>
+      <ul id="tot-lista" class="totens-lista"></ul>
+      <p id="tot-vazio" class="ajuda" hidden>Nenhum totem cadastrado.</p>
+      <h3>Novo totem</h3>
+      <div class="formulario">
+        <div class="linha-campos">
+          <div><label for="tot-nome">Nome do totem</label><input id="tot-nome" maxlength="40" placeholder="Ex.: Totem da entrada"></div>
+          <div><label for="tot-loja">Onde o cliente paga e retira</label><select id="tot-loja"></select></div>
+        </div>
+      </div>
+      <p id="tot-sem-loja" class="ajuda" hidden>Cadastre a loja em Entrega e frete (Lojas para retirada) antes de criar o totem.</p>
+      <p id="resultado-totens" class="resultado"></p>
+      <div class="acoes"><button type="button" class="principal" id="btn-criar-totem"><svg class="ic"><use href="#i-mais"/></svg>Criar totem</button></div>
+      <h3>Como instalar no tablet</h3>
+      <ol class="passos">
+        <li><strong>Abra o link do totem</strong><span>No Chrome do tablet (Android ou Windows). Use "Copiar link" e mande o link para o aparelho.</span></li>
+        <li><strong>Instale como app</strong><span>Menu do Chrome → "Instalar app" (ou "Adicionar à tela inicial"). No iPad: Safari → Compartilhar → "Adicionar à Tela de Início".</span></li>
+        <li><strong>Trave a tela no app</strong><span>Android: Fixar app (nas configurações de segurança) ou um app de quiosque, como o Fully Kiosk. iPad: Acesso Guiado. Windows: Acesso Atribuído.</span></li>
+        <li><strong>Faça um pedido de teste</strong><span>Confira se ele chegou no sistema da loja com o nome do totem e cancele por lá.</span></li>
+      </ol>
+      <p class="ajuda">Sem toque por 90 segundos, a tela pergunta se o cliente ainda está ali e depois volta ao início, sem guardar nada da compra anterior. "Gerar link novo" derruba o link antigo: o app do tablet precisa ser instalado de novo.</p>
     </section>
 
     <section id="aba-ia" class="cartao" hidden>
@@ -1818,7 +1859,7 @@
   }
 
   // ── Abas ────────────────────────────────────────────────────────────────
-  var ABAS = ['relatorios', 'integracao', 'aparencia', 'entrega', 'pedidos', 'catalogo', 'ia', 'whatsapp', 'automacao'];
+  var ABAS = ['relatorios', 'integracao', 'aparencia', 'entrega', 'pedidos', 'catalogo', 'ia', 'whatsapp', 'automacao', 'totens'];
   var configuracoes = null;
 
   function abrirAba(nome) {
@@ -1828,6 +1869,7 @@
     });
     if (nome === 'catalogo') carregarCategoriasOcultas();
     if (nome === 'automacao') lerAutomacao();
+    if (nome === 'totens') lerTotens();
     if (nome === 'relatorios' && !relatorio) relatorioPorAtalho('30');
     if (nome === 'ia') {
       $('ia-url').textContent = cfg.apiUrl + '/mcp';
@@ -2264,7 +2306,7 @@
   // Os dias são os de Brasília, como na API. O relatório fica guardado para copiar e para a dica do gráfico.
   var relatorio = null;
   var DIA_MS = 86400000;
-  var ORIGENS_TEXTO = { ia: 'Assistente de IA', ura: 'URA da Kentro', atendente: 'Atendentes' };
+  var ORIGENS_TEXTO = { ia: 'Assistente de IA', ura: 'URA da Kentro', totem: 'Totens', atendente: 'Atendentes' };
 
   function hojeBrasilia() { return new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); }
   function somarDias(dia, n) { return new Date(Date.parse(dia + 'T00:00:00Z') + n * DIA_MS).toISOString().slice(0, 10); }
@@ -2570,6 +2612,109 @@
         $('resultado-automacao').textContent = mensagemDeErro(erro);
       }).then(function () { botao.disabled = false; });
     }, function () { /* diálogo fechado */ });
+  });
+
+  // ── Aba Totens: autoatendimento na loja física ───────────────────────────
+  // Cada totem é um link fixo e público. As lojas de retirada vêm da aba Entrega e frete.
+  function lerTotens() {
+    var lojas = (configuracoes && configuracoes.lojasRetirada) || [];
+    var escolha = $('tot-loja');
+    limpar(escolha);
+    lojas.forEach(function (l) {
+      var opcao = el('option', l.nome);
+      opcao.value = l.id;
+      escolha.appendChild(opcao);
+    });
+    $('tot-sem-loja').hidden = lojas.length > 0;
+    $('btn-criar-totem').disabled = !lojas.length;
+    return api('/v1/loja/totens').then(function (r) { mostrarTotens(r, lojas); }, function (erro) {
+      $('resultado-totens').textContent = mensagemDeErro(erro);
+    });
+  }
+
+  function mostrarTotens(r, lojas) {
+    var pendencias = $('tot-pendencias');
+    pendencias.textContent = r.pendencias.length ? 'Os totens ainda não vendem. ' + r.pendencias.join(' ') : '';
+    pendencias.hidden = !r.pendencias.length;
+    var lista = $('tot-lista');
+    limpar(lista);
+    $('tot-vazio').hidden = r.totens.length > 0;
+    r.totens.forEach(function (t) { lista.appendChild(linhaDoTotem(t, lojas)); });
+  }
+
+  function linhaDoTotem(t, lojas) {
+    var item = el('li', null, t.ativo ? '' : 'desligado');
+    item.setAttribute('data-totem', t.id);
+    var nome = el('div', null, 'totem-nome');
+    nome.appendChild(el('strong', t.nome));
+    nome.appendChild(el('small', (t.ativo ? 'Ligado' : 'Desligado') + ' · ' + (t.loja ? 'Paga e retira em ' + t.loja.nome : 'A loja de retirada foi apagada: escolha outra')));
+    item.appendChild(nome);
+    item.appendChild(el('code', t.url));
+    var acoes = el('div', null, 'totem-acoes');
+    function botao(texto, classe, aoClicar) {
+      var b = el('button', texto, classe);
+      b.type = 'button';
+      b.addEventListener('click', function () { aoClicar(b); });
+      acoes.appendChild(b);
+      return b;
+    }
+    botao('Copiar link', 'suave', function () { copiar(t.url, 'Link copiado.'); });
+    botao(t.ativo ? 'Desligar' : 'Ligar', '', function (b) {
+      mudarTotem(b, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { ativo: !t.ativo } }), t.ativo ? 'Totem desligado.' : 'Totem ligado.');
+    });
+    var escolha = document.createElement('select');
+    escolha.setAttribute('aria-label', 'Loja de retirada do totem ' + t.nome);
+    if (!t.loja) {
+      var nenhuma = el('option', 'Escolha a loja');
+      nenhuma.value = '';
+      escolha.appendChild(nenhuma);
+    }
+    lojas.forEach(function (l) {
+      var opcao = el('option', l.nome);
+      opcao.value = l.id;
+      escolha.appendChild(opcao);
+    });
+    escolha.value = t.loja ? t.lojaRetiradaId : '';
+    escolha.addEventListener('change', function () {
+      if (escolha.value) mudarTotem(escolha, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { lojaRetiradaId: escolha.value } }), 'Loja do totem alterada.');
+    });
+    acoes.appendChild(escolha);
+    botao('Gerar link novo', '', function (b) {
+      confirmarAutomacao('Gerar link novo', 'O link atual do totem "' + t.nome + '" para de funcionar na hora. O app do tablet precisa ser instalado de novo com o link novo.', 'Gerar link').then(function (r) {
+        if (r && r.confirmed) mudarTotem(b, api('/v1/loja/totens/' + t.id + '/novo-codigo', { method: 'POST' }), 'Link novo gerado. Instale o app de novo no tablet.');
+      }, function () { /* diálogo fechado */ });
+    });
+    botao('Remover', 'perigo', function (b) {
+      confirmarAutomacao('Remover totem', 'O totem "' + t.nome + '" para de funcionar na hora. Os pedidos feitos nele continuam nos relatórios.', 'Remover').then(function (r) {
+        if (r && r.confirmed) mudarTotem(b, api('/v1/loja/totens/' + t.id, { method: 'DELETE' }), 'Totem removido.');
+      }, function () { /* diálogo fechado */ });
+    });
+    item.appendChild(acoes);
+    return item;
+  }
+
+  /** Uma ação num totem: trava o controle enquanto grava e relê a lista no fim. */
+  function mudarTotem(controle, pedido, sucesso) {
+    controle.disabled = true;
+    $('resultado-totens').textContent = '';
+    return pedido.then(function () {
+      $('resultado-totens').textContent = sucesso;
+      return lerTotens();
+    }, function (erro) {
+      $('resultado-totens').textContent = mensagemDeErro(erro);
+    }).then(function () { controle.disabled = false; });
+  }
+
+  $('btn-criar-totem').addEventListener('click', function () {
+    var nome = $('tot-nome').value.trim();
+    if (!nome) {
+      $('resultado-totens').textContent = 'Dê um nome ao totem (ex.: Totem da entrada).';
+      return;
+    }
+    mudarTotem(this, api('/v1/loja/totens', { method: 'POST', body: { nome: nome, lojaRetiradaId: $('tot-loja').value } }).then(function (r) {
+      $('tot-nome').value = '';
+      return r;
+    }), 'Totem criado. Copie o link e abra no tablet.');
   });
 
   // ── Aba WhatsApp oficial ─────────────────────────────────────────────────

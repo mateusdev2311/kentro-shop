@@ -9,7 +9,7 @@ import { ConfigLojaService } from '../config-loja/config-loja.service';
 import { IntegracoesService } from '../integracoes/integracoes.service';
 import { arredondar, calcularTotais, freteDaRegra, moeda, unidade } from './calculo';
 import { FinalizarDto, ItemPedidoDto } from './dto';
-import { SessoesService } from './sessoes.service';
+import { SessoesService, totemIndisponivel } from './sessoes.service';
 import { ClientesService } from './clientes.service';
 import { cpfValido } from './cpf';
 import { precosVisiveis, sessaoSemPreco } from './sem-preco';
@@ -269,9 +269,16 @@ export class CarrinhoService {
     }
     const config = await this.configLoja.obter(sessao.lojaId);
     const observacoes = texto(dto.observacoes, 500);
+    // Totem da loja física: retirada sempre na loja do totem (decidida aqui, não pelo navegador) e pagamento no caixa.
+    const totem = await this.sessoes.totemDaSessao(sessao);
+    if (totem && !totem.disponivel) throw totemIndisponivel();
+    const nomeNoTotem = totem ? texto(dto.nome, 60) : '';
+    if (totem && !nomeNoTotem) throw new ErroApi(400, 'ENTRADA_INVALIDA', 'Informe o seu nome para chamarmos você no caixa.');
 
     let checkout: Checkout;
-    if (dto.tipo === 'entrega') {
+    if (totem) {
+      checkout = { tipo: 'retirada', loja: totem.loja!, observacoes };
+    } else if (dto.tipo === 'entrega') {
       if (!config.entrega.habilitada) throw new ErroApi(400, 'ENTRADA_INVALIDA', 'Esta loja não faz entrega.');
       checkout = { tipo: 'entrega', entrega: validarEntrega(dto.entrega), observacoes };
     } else {
@@ -285,6 +292,8 @@ export class CarrinhoService {
     // Pedido no sistema da loja pago ao receber (ex.: ERP da farmácia): no lugar do e-mail, a forma de pagamento.
     // Pedido de orçamento (link sem preço) segue para o atendente: o checkout da loja mostraria os valores.
     const pedidoNaLoja = precosVisiveis(sessao, config.mostrarPrecos) ? await this.integracoes.pedidoNaPlataforma(sessao.lojaId, config.modoPedido) : null;
+    // No totem não há atendente para fechar a venda: o pedido tem de entrar no sistema da loja, pago no caixa.
+    if (totem && !pedidoNaLoja?.pagamentoNaEntrega) throw totemIndisponivel();
     const email = texto(dto.email, 120) || (sessao.cliente as unknown as Cliente).email || '';
     if (pedidoNaLoja && !pedidoNaLoja.pagamentoNaEntrega && !email) throw new ErroApi(400, 'ENTRADA_INVALIDA', 'Informe o seu e-mail para receber o pedido.');
     if (pedidoNaLoja?.pagamentoNaEntrega && !dto.pagamento) throw new ErroApi(400, 'ENTRADA_INVALIDA', 'Escolha a forma de pagamento.');
@@ -337,7 +346,8 @@ export class CarrinhoService {
     const frete = checkout.tipo === 'entrega' ? freteDaRegra(config.frete, subtotal).valor : 0;
     const totais = calcularTotais(finais, frete);
     if (pedidoNaLoja?.pagamentoNaEntrega && dto.pagamento) {
-      const trocoPara = dto.pagamento.forma === 'dinheiro' && dto.pagamento.trocoPara ? arredondar(dto.pagamento.trocoPara) : 0;
+      // No totem o troco é com o caixa.
+      const trocoPara = !totem && dto.pagamento.forma === 'dinheiro' && dto.pagamento.trocoPara ? arredondar(dto.pagamento.trocoPara) : 0;
       if (trocoPara && trocoPara < totais.total) {
         throw new ErroApi(400, 'ENTRADA_INVALIDA', `O troco precisa ser para um valor igual ou maior que o total (${moeda(totais.total)}).`);
       }
@@ -350,8 +360,11 @@ export class CarrinhoService {
     // Nome e telefone do checkout valem para o pedido; o resto do pré-cadastro (e-mail, documento) continua.
     const clienteAntes = sessao.cliente as unknown as Cliente;
     const { endereco: _enderecoDoContato, ...semEndereco } = clienteAntes;
-    const doCheckout: Cliente =
-      checkout.tipo === 'entrega' ? { ...semEndereco, nome: checkout.entrega.nome, telefone: checkout.entrega.telefone } : clienteAntes;
+    const doCheckout: Cliente = totem
+      ? { nome: nomeNoTotem, telefone: '' }
+      : checkout.tipo === 'entrega'
+        ? { ...semEndereco, nome: checkout.entrega.nome, telefone: checkout.entrega.telefone }
+        : clienteAntes;
     const comEmail: Cliente = email ? { ...doCheckout, email } : doCheckout;
     // No pedido direto no sistema da loja, o documento é o CPF na nota (o do pré-cadastro da Kentro não vale como pedido de nota).
     const { documento: _documentoDoContato, ...semDocumento } = comEmail;
@@ -369,15 +382,33 @@ export class CarrinhoService {
           totais: totais as unknown as Prisma.InputJsonValue,
         },
       });
-      const quem = autor === 'cliente' ? 'Cliente finalizou o pedido' : `${atendente || 'Atendente'} finalizou o pedido pelo painel`;
+      const quem = totem
+        ? `${nomeNoTotem} finalizou o pedido no totem ${totem.nome}`
+        : autor === 'cliente'
+          ? 'Cliente finalizou o pedido'
+          : `${atendente || 'Atendente'} finalizou o pedido pelo painel`;
       await this.sessoes.registrar(sessao.id, 'finalizou', `${quem} (${checkout.tipo}) — ${moeda(totais.total)}`, autor, tx);
     });
 
     let completa = await this.sessoes.completa(sessao.id);
-    // Histórico pelo telefone original (o da Kentro); o do checkout só se não houver.
-    await this.clientes.registrarFinalizacao(sessao.lojaId, clienteAntes.telefone, completa).catch(() => undefined);
-    if (pedidoNaLoja) completa = await this.criarNaPlataforma(sessao.lojaId, completa);
-    if (autor === 'cliente') for (const acao of this.aoFinalizar) await acao(completa, sessao.lojaId).catch(() => undefined);
+    // Histórico pelo telefone original (o da Kentro); o do checkout só se não houver. No totem não há telefone.
+    if (!totem) await this.clientes.registrarFinalizacao(sessao.lojaId, clienteAntes.telefone, completa).catch(() => undefined);
+    if (pedidoNaLoja) completa = await this.criarNaPlataforma(sessao.lojaId, completa, totem?.nome);
+    if (totem && !completa.pedido) await this.desfazerNoTotem(sessao.id);
+    // O aviso para a IA da Kentro vai para a conversa: o totem não tem.
+    if (autor === 'cliente' && !totem) for (const acao of this.aoFinalizar) await acao(completa, sessao.lojaId).catch(() => undefined);
+  }
+
+  /**
+   * O sistema da loja não aceitou o pedido do totem: sem atendente para fechar a venda, a compra volta a ficar aberta
+   * (o carrinho continua) e o cliente tenta de novo ou chama alguém.
+   */
+  private async desfazerNoTotem(sessaoId: string): Promise<never> {
+    await this.prisma.sessao.update({
+      where: { id: sessaoId },
+      data: { status: 'navegando', finalizadaEm: null, finalizadaPor: null, finalizadaPorNome: '', checkout: Prisma.DbNull },
+    });
+    throw new ErroApi(502, 'PEDIDO_NAO_REGISTRADO', 'Não conseguimos registrar o seu pedido agora. Tente de novo ou chame um atendente.');
   }
 
   /** O pedido que a finalização criou na plataforma, com o conector e o contexto para falar com ela. */
@@ -421,7 +452,7 @@ export class CarrinhoService {
    * Cria o pedido na plataforma (ex.: rascunho com link de pagamento na Nuvemshop). Falha não desfaz a finalização:
    * o pedido segue para o atendente, com o motivo na atividade.
    */
-  private async criarNaPlataforma(lojaId: string, completa: SessaoCompleta): Promise<SessaoCompleta> {
+  private async criarNaPlataforma(lojaId: string, completa: SessaoCompleta, totem?: string): Promise<SessaoCompleta> {
     const checkout = completa.checkout!;
     try {
       const { conector, ctx } = await this.integracoes.contexto(lojaId);
@@ -442,9 +473,10 @@ export class CarrinhoService {
         ...(checkout.tipo === 'entrega' && completa.totais.frete !== null ? { frete: { titulo: 'Frete', valor: completa.totais.frete } } : {}),
         ...(completa.totais.desconto > 0 ? { desconto: { valor: completa.totais.desconto, motivo: 'Desconto do atendimento' } } : {}),
         ...(checkout.pagamento ? { pagamento: checkout.pagamento } : {}),
-        observacoes: [checkout.observacoes, checkout.tipo === 'retirada' ? `Retirada em ${checkout.loja.nome} — ${checkout.loja.endereco}` : '']
+        observacoes: [checkout.observacoes, checkout.tipo === 'retirada' && !totem ? `Retirada em ${checkout.loja.nome} — ${checkout.loja.endereco}` : '']
           .filter(Boolean)
           .join('\n'),
+        ...(totem ? { totem } : {}),
         referenciaExterna: completa.id,
       });
       const pedido: PedidoNaLoja = conector.situacaoPedido ? { ...criado, acompanhar: true, cancelavel: !!conector.cancelarPedido } : criado;
@@ -456,7 +488,8 @@ export class CarrinhoService {
       return this.sessoes.completa(completa.id);
     } catch (e) {
       const motivo = e instanceof ErroConector ? e.message : 'erro inesperado.';
-      await this.sessoes.registrar(completa.id, 'pedido', `Não foi possível criar o pedido na loja (${motivo}) O atendente fecha a venda.`, 'sistema').catch(() => undefined);
+      const depois = totem ? 'O cliente pode tentar de novo no totem.' : 'O atendente fecha a venda.';
+      await this.sessoes.registrar(completa.id, 'pedido', `Não foi possível criar o pedido na loja (${motivo}) ${depois}`, 'sistema').catch(() => undefined);
       return this.sessoes.completa(completa.id);
     }
   }

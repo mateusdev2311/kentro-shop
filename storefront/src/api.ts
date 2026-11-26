@@ -8,6 +8,7 @@ import type {
   PedidoDeItem,
   Produto,
   Sessao,
+  TotemPublico,
 } from './tipos';
 
 export interface ErroDaApi {
@@ -24,10 +25,9 @@ const SEM_CONEXAO: ErroDaApi = { status: 0, codigo: 'SEM_CONEXAO', mensagem: 'Se
 
 export type Api = ReturnType<typeof criarApi>;
 
-export function criarApi(token: string, fetchFn: typeof fetch = (...a) => fetch(...a)) {
-  const base = `/v1/catalogo/${encodeURIComponent(token)}`;
-
-  async function pedir<T>(caminho: string, metodo = 'GET', corpo?: unknown): Promise<T> {
+/** Chamadas à API a partir de um endereço base, com os erros no formato ErroDaApi. */
+function cliente(base: string, fetchFn: typeof fetch) {
+  return async function pedir<T>(caminho: string, metodo = 'GET', corpo?: unknown): Promise<T> {
     let resposta: Response;
     try {
       resposta = await fetchFn(base + caminho, {
@@ -48,7 +48,11 @@ export function criarApi(token: string, fetchFn: typeof fetch = (...a) => fetch(
       ...(dados?.diferencas ? { diferencas: dados.diferencas } : {}),
       ...(dados?.sessao ? { sessao: dados.sessao } : {}),
     } satisfies ErroDaApi;
-  }
+  };
+}
+
+export function criarApi(token: string, fetchFn: typeof fetch = (...a) => fetch(...a)) {
+  const pedir = cliente(`/v1/catalogo/${encodeURIComponent(token)}`, fetchFn);
 
   return {
     abrir: () => pedir<Abertura>('/abrir'),
@@ -68,5 +72,18 @@ export function criarApi(token: string, fetchFn: typeof fetch = (...a) => fetch(
     salvarCarrinho: (itens: PedidoDeItem[]) => pedir<{ sessao: Sessao; avisos: string[] }>('/carrinho', 'PUT', { itens }),
     frete: (cep: string) => pedir<CotacaoFrete>('/frete', 'POST', { cep }),
     finalizar: (corpo: CorpoFinalizar) => pedir<Sessao>('/finalizar', 'POST', corpo),
+    /** Totem: a tela voltou ao início sem pedido; a compra deixa de valer. */
+    encerrar: () => pedir<{ ok: boolean }>('/encerrar', 'POST'),
+  };
+}
+
+export type ApiTotem = ReturnType<typeof criarApiTotem>;
+
+/** Rotas públicas do totem (o código do link identifica o aparelho). */
+export function criarApiTotem(codigo: string, fetchFn: typeof fetch = (...a) => fetch(...a)) {
+  const pedir = cliente(`/v1/totem/${encodeURIComponent(codigo)}`, fetchFn);
+  return {
+    ler: () => pedir<TotemPublico>(''),
+    iniciar: () => pedir<{ token: string; expiraEm: string }>('/sessao', 'POST'),
   };
 }

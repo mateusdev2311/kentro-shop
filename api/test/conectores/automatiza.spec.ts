@@ -289,6 +289,27 @@ describe('conector ERP Automatiza: pedido gravado no banco', () => {
     expect(banco.tabelas[TABELA_PAGAMENTO][0]).toMatchObject({ ipepForma_Pagamento: 'Cartão de débito', ipepValor_Total: 14.88 });
   });
 
+  it('compra no totem da loja: retirada, observação com o nome do totem e pagamento no caixa', async () => {
+    const banco = bancoEmMemoria(CREDENCIAIS_BANCO);
+    await conectorAutomatiza.criarPedido!(comPedido(banco, COM_PEDIDO), {
+      ...PEDIDO,
+      cliente: { nome: 'Joana', telefone: '' },
+      entrega: { tipo: 'retirada', lojaRetiradaId: 'l1' },
+      frete: undefined,
+      pagamento: { forma: 'pix' },
+      observacoes: '',
+      totem: 'Totem da entrada',
+    });
+    expect(banco.tabelas[TABELA_PEDIDO][0]).toMatchObject({
+      peecNome_Cliente: 'Joana',
+      peecTelefone_Cliente: '',
+      peecTransporte_Metodo: 'Delivery',
+      peecObservacoes_Entrega: 'TOTEM Totem da entrada: PAGAR NO CAIXA.',
+      peecDescricao_Pagamento: 'PIX no caixa',
+      peecTroco_Pagamento: 0,
+    });
+  });
+
   it('desconto do pedido: repartido nos itens pelo peso de cada um, sem perder centavo', async () => {
     const banco = bancoEmMemoria(CREDENCIAIS_BANCO);
     await conectorAutomatiza.criarPedido!(comPedido(banco), { ...PEDIDO, desconto: { valor: 1, motivo: 'Desconto do atendimento' } });

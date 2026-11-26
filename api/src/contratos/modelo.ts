@@ -107,6 +107,8 @@ export interface PedidoParaCriar {
   /** Conector com pagamentoNaEntrega: a forma que o cliente escolheu no checkout. */
   pagamento?: PagamentoNaEntrega;
   observacoes?: string;
+  /** Compra feita no totem da loja física (o nome do totem): retirada na hora, pagamento no caixa. */
+  totem?: string;
   referenciaExterna: string; // id da sessão Kentro Shop
 }
 

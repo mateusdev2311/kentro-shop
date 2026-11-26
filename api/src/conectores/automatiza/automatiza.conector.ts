@@ -267,13 +267,15 @@ async function gravarPedido(tx: TransacaoBanco, config: ConfigPedido, pedido: Pe
   const formaErp = textoBanco(condicao.descricao, 25) || NOME_DA_FORMA[pagamento.forma];
   const trocoPara = pagamento.forma === 'dinheiro' && pagamento.trocoPara && pagamento.trocoPara > total ? centavos(pagamento.trocoPara) : 0;
   const forma = NOME_DA_FORMA[pagamento.forma];
-  const descricaoPagamento = textoBanco(`${forma} na ${pedido.entrega.tipo === 'entrega' ? 'entrega' : 'retirada'}${trocoPara ? ` (troco para ${brl(trocoPara)})` : ''}`, 60);
+  const onde = pedido.totem ? 'no caixa' : pedido.entrega.tipo === 'entrega' ? 'na entrega' : 'na retirada';
+  const descricaoPagamento = textoBanco(`${forma} ${onde}${trocoPara ? ` (troco para ${brl(trocoPara)})` : ''}`, 60);
 
   const entrega = pedido.entrega.tipo === 'entrega' ? pedido.entrega.endereco : undefined;
   if (pedido.entrega.tipo === 'entrega' && !entrega) throw new RecusadoPelaPlataforma('O pedido de entrega está sem o endereço.');
-  // A transportadora é sempre a Delivery (modelo do fornecedor); a retirada vai escrita nas observações.
+  // A transportadora é sempre a Delivery (modelo do fornecedor); a retirada (e a compra no totem) vai escrita nas observações.
+  const retirada = pedido.totem ? `TOTEM ${pedido.totem}: PAGAR NO CAIXA.` : 'RETIRADA NA LOJA.';
   const observacoes = textoBanco(
-    [entrega ? '' : 'RETIRADA NA LOJA.', trocoPara ? `Troco para ${brl(trocoPara)}.` : '', pedido.observacoes ?? ''].filter(Boolean).join(' '),
+    [entrega ? '' : retirada, trocoPara ? `Troco para ${brl(trocoPara)}.` : '', pedido.observacoes ?? ''].filter(Boolean).join(' '),
     500,
   );
 

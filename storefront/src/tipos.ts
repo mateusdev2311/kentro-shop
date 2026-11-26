@@ -168,6 +168,14 @@ export interface Abertura {
   entrega: { habilitada: boolean };
   retirada: { habilitada: boolean; lojas: LojaRetirada[] };
   frete: RegraFrete;
+  /** Compra no totem da loja física: retirada nesta loja, pagamento no caixa. Ausente = link do atendimento. */
+  totem?: { nome: string; loja: LojaRetirada | null; disponivel: boolean };
+}
+
+/** Tela inicial do totem (antes de começar a compra). */
+export interface TotemPublico {
+  nome: string;
+  tema: { nome: string; corPrimaria: string; corTopo?: string; logoUrl?: string };
 }
 
 export interface CotacaoFrete {
@@ -194,6 +202,6 @@ export interface PedidoDeItem {
 export type CorpoFinalizar = (
   | { tipo: 'entrega'; entrega: DadosEntrega; observacoes: string }
   | { tipo: 'retirada'; lojaRetiradaId: string; observacoes: string }
-) & { email?: string; pagamento?: PagamentoNaEntrega; cpf?: string };
+) & { email?: string; pagamento?: PagamentoNaEntrega; cpf?: string; /** Totem: o nome para chamar no caixa. */ nome?: string };
 
 export const pedidoAberto = (s: Sessao | null) => !s || s.status === 'link_enviado' || s.status === 'navegando';

@@ -429,3 +429,46 @@ textarea.entrada { height: auto; min-height: 72px; padding: 10px 12px; resize: v
 /* Pedido criado na loja: o botão de pagamento é um link (abre o checkout da plataforma). */
 a.botao { text-decoration: none; }
 .confirmado .pagar { margin: 4px 0 18px; height: 52px; font-size: 16px; }
+
+/* ── Totem de autoatendimento (/totem/:codigo) ─────────────────────────────
+   Tela de toque num aparelho da loja: sem seleção de texto, sem "puxar para atualizar", alvos maiores. */
+html.totem { -webkit-user-select: none; user-select: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html.totem body { overscroll-behavior: none; }
+html.totem input, html.totem textarea { -webkit-user-select: text; user-select: text; }
+html.totem .botao, html.totem .opcao, html.totem .entrada { min-height: 52px; font-size: 17px; }
+html.totem .marca { justify-content: space-between; }
+.totem-cancelar { flex: none; background: rgba(255, 255, 255, .12); border-color: transparent; color: #fff; min-height: 44px !important; font-size: 14px !important; }
+.totem-cancelar.confirmar { background: var(--perigo); }
+
+.totem-inicio {
+  min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 28px;
+  padding: 32px 24px; text-align: center; cursor: pointer;
+}
+.totem-marca { display: grid; justify-items: center; gap: 12px; }
+.totem-marca strong { font-family: var(--fonte-titulo); font-size: 26px; font-weight: 600; }
+img.totem-logo { max-height: 96px; max-width: 280px; object-fit: contain; }
+.totem-logo.letra {
+  width: 88px; height: 88px; border-radius: calc(20px * var(--canto)); background: var(--cor-primaria); color: #fff;
+  display: grid; place-items: center; font-family: var(--fonte-titulo); font-size: 44px; font-weight: 600;
+}
+.totem-inicio h1 { margin: 0; font-size: clamp(38px, 7vw, 68px); line-height: 1.02; letter-spacing: -.025em; }
+.totem-inicio h1 em { font-style: italic; font-weight: 500; color: var(--primaria-escura); }
+.totem-passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; text-align: left; font-size: 18px; }
+.totem-passos li { display: flex; align-items: center; gap: 12px; }
+.totem-passos span {
+  width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--primaria-suave); color: var(--primaria-escura);
+  display: grid; place-items: center; font-weight: 700;
+}
+.botao.totem-comecar { min-width: min(420px, 100%); height: 76px; font-size: 22px; border-radius: calc(18px * var(--canto)); }
+
+.totem-destaque h1 { font-size: clamp(28px, 4.6vw, 44px); }
+
+.totem-pergunta { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: rgba(20, 19, 17, .55); }
+.totem-pergunta-caixa { width: min(440px, 100%); background: #fff; border-radius: calc(18px * var(--canto)); padding: 28px 24px; display: grid; gap: 12px; text-align: center; }
+.totem-pergunta-caixa h2 { margin: 0; font-size: 26px; }
+.totem-pergunta-caixa p { margin: 0 0 6px; color: var(--texto-suave); font-size: 17px; }
+
+.totem-loja { margin-bottom: 6px; }
+.totem-confirmado .totem-numero-rotulo { margin: 0; font-size: 17px; }
+.totem-confirmado .totem-numero { margin: 0 0 10px; font-family: var(--fonte-titulo); font-size: clamp(56px, 12vw, 88px); line-height: 1; color: var(--texto); font-weight: 600; }
+.totem-confirmado .totem-instrucao { font-size: 18px; color: var(--texto); }

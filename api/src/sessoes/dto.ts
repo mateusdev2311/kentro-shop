@@ -179,4 +179,10 @@ export class FinalizarDto {
   @IsString()
   @MaxLength(20)
   cpf?: string;
+
+  /** Totem: o nome para chamar no caixa (obrigatório lá; nos outros links, nome e telefone vêm do atendimento). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  nome?: string;
 }

@@ -24,6 +24,7 @@ import { CLIENTE_META, ClienteMeta, clienteMetaHttp } from './whatsapp-meta/clie
 import { WhatsappMetaModule } from './whatsapp-meta/whatsapp-meta.module';
 import { AutomacaoModule } from './automacao/automacao.module';
 import { RelatoriosModule } from './relatorios/relatorios.module';
+import { TotensModule } from './totens/totens.module';
 
 export interface OpcoesApp {
   /** Substitui os conectores de produção (usado nos testes). */
@@ -52,7 +53,7 @@ export class AppModule {
           { name: 'registro', limit: 5, ttl: 3_600_000 },
           { name: 'publico', limit: 120, ttl: 60_000 },
         ]),
-        ConectoresModule.com(opcoes.conectores ?? conectoresPadrao(config)), ConfigLojaModule, LojasModule, AdminModule, IntegracoesModule, CatalogoModule, SessoesModule, ConfiguracoesModule, McpModule, WhatsappMetaModule, AutomacaoModule, RelatoriosModule],
+        ConectoresModule.com(opcoes.conectores ?? conectoresPadrao(config)), ConfigLojaModule, LojasModule, AdminModule, IntegracoesModule, CatalogoModule, SessoesModule, ConfiguracoesModule, McpModule, WhatsappMetaModule, AutomacaoModule, RelatoriosModule, TotensModule],
       providers: [
         { provide: CONFIG_APP, useValue: config },
         { provide: ENVIO_AVISO, useValue: opcoes.envioAviso ?? enviarAvisoHttp },

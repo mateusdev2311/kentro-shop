@@ -5,7 +5,8 @@ import { criarAppDeTeste } from './app';
 import { lojaIntegrada, LojaDeTeste } from './apoio-sessao';
 import { PRODUTOS_FALSOS, reiniciarFalso } from './conectores/conector-falso';
 import { limparBanco } from './limpar';
-import { ClienteMeta, erroDaMeta, ErroMeta, RespostaMeta } from '../src/whatsapp-meta/cliente-meta';
+import { tipoDaImagem } from '../src/integracoes/fotos.service';
+import { ClienteMeta, erroDaMeta, ErroMeta, FotoMeta, RespostaMeta } from '../src/whatsapp-meta/cliente-meta';
 import { numeroWhatsapp } from '../src/whatsapp-meta/whatsapp-meta.service';
 
 const prisma = new PrismaClient();
@@ -148,6 +149,28 @@ describe('carrossel pelo WhatsApp oficial', () => {
       chamadas = [];
       await admin('post', '/v1/loja/whatsapp-meta/templates');
       expect(chamadas.filter((c) => c.metodo === 'POST')).toHaveLength(0);
+    });
+
+    it('sem foto JPG/PNG no catálogo, cria com uma imagem genérica', async () => {
+      await ligar();
+      const original = { baixar: meta.baixarFoto, exemplo: meta.enviarExemplo };
+      let enviada: FotoMeta | null = null;
+      meta.baixarFoto = async () => null;
+      meta.enviarExemplo = async (_t, _a, foto) => {
+        enviada = foto;
+        return '4::generica';
+      };
+      try {
+        const r = await admin('post', '/v1/loja/whatsapp-meta/templates');
+        expect(r.status).toBe(200);
+        expect(r.body.templates.every((t: { status: string }) => t.status === 'PENDING')).toBe(true);
+        expect(enviada!.tipo).toBe('image/png');
+        expect(enviada!.bytes.subarray(1, 4).toString('ascii')).toBe('PNG');
+        expect(tipoDaImagem(enviada!.bytes)).toBe('image/png');
+      } finally {
+        meta.baixarFoto = original.baixar;
+        meta.enviarExemplo = original.exemplo;
+      }
     });
 
     it('recusa da Meta chega com a mensagem', async () => {

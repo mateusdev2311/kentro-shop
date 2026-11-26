@@ -37,6 +37,7 @@ model Loja {
   produtosKentro ProdutoKentro[]
   banners        BannerLoja[]
   whatsappMeta   WhatsappMeta?
+  totens         Totem[]
 
   @@map("lojas")
 }
@@ -269,6 +270,8 @@ model Sessao {
   /// Relatórios: quem finalizou — cliente (pelo link) ou atendente (pelo painel). Nulo = não finalizado.
   finalizadaPor     String? @map("finalizada_por")
   finalizadaPorNome String  @default("") @map("finalizada_por_nome")
+  /// Compra feita no totem de autoatendimento (origem "totem"). Nulo = link do atendimento (ou totem já removido).
+  totemId           String? @map("totem_id") @db.Uuid
   criadaEm     DateTime     @default(now()) @map("criada_em")
   atualizadaEm DateTime     @updatedAt @map("atualizada_em")
 
@@ -276,11 +279,33 @@ model Sessao {
   itens   ItemCarrinho[]
   eventos EventoSessao[]
   links   LinkSessao[]
+  totem   Totem?         @relation(fields: [totemId], references: [id], onDelete: SetNull)
 
   @@index([lojaId, chatId])
   @@index([lojaId, criadaEm])
   @@index([lojaId, finalizadaEm])
   @@map("sessoes")
+}
+
+/// Totem de autoatendimento na loja física: um link fixo e público (/totem/<codigo>). Cada compra vira uma sessão
+/// própria (sem atendimento), com retirada na loja escolhida aqui e pagamento no caixa.
+model Totem {
+  id             String   @id @default(uuid()) @db.Uuid
+  lojaId         String   @map("loja_id") @db.Uuid
+  nome           String
+  /// Parte pública do link. Gerar outro derruba o link antigo (e o app instalado nele).
+  codigo         String   @unique
+  /// Id de uma das lojas de retirada da configuração.
+  lojaRetiradaId String   @map("loja_retirada_id")
+  ativo          Boolean  @default(true)
+  criadoEm       DateTime @default(now()) @map("criado_em")
+  atualizadoEm   DateTime @updatedAt @map("atualizado_em")
+
+  loja    Loja     @relation(fields: [lojaId], references: [id], onDelete: Cascade)
+  sessoes Sessao[]
+
+  @@index([lojaId, criadoEm])
+  @@map("totens")
 }
 
 /// Links anteriores do MESMO carrinho: cada um mostra a sua vitrine (filtro), e todos gravam no carrinho da sessão.
