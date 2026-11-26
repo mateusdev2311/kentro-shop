@@ -251,7 +251,7 @@ describe('carrossel pelo WhatsApp oficial', () => {
         b2.imagens = ['https://img.teste/ruim.webp'];
         loja = (await lojaIntegrada(app)) as typeof loja;
         await ligar();
-        expect((await enviar()).body.mensagem).toContain('só aceita esses formatos');
+        expect((await enviar()).body.mensagem).toContain('a Meta só aceita JPG e PNG');
       } finally {
         b2.estoque = estoque;
         b2.imagens = imagens;

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { ErroApi } from '../comum/erros';
 import { verificarDestino } from '../conectores/nucleo/destino';
 import { tipoDaImagem } from '../integracoes/fotos.service';
+import { ehSvg, svgParaPng } from './svg-para-png';
 
 // Conversa com a API oficial do WhatsApp (Graph API da Meta). O token só existe no servidor.
 
@@ -26,7 +27,10 @@ export interface ClienteMeta {
   enviarMidia(token: string, telefoneId: string, foto: FotoMeta): Promise<string>;
   /** Sobe a foto de exemplo do template; devolve o "handle" que a Meta pede na aprovação. */
   enviarExemplo(token: string, appId: string, foto: FotoMeta): Promise<string>;
-  /** Baixa a foto do produto. Null: não abriu, é grande demais ou não é JPG/PNG (únicos formatos aceitos pela Meta). */
+  /**
+   * Baixa a foto do produto; SVG vem convertido em PNG. Null: não abriu, é grande demais ou não é JPG, PNG nem SVG
+   * (a Meta só aceita JPG e PNG).
+   */
   baixarFoto(url: string): Promise<FotoMeta | null>;
 }
 
@@ -134,7 +138,10 @@ export const clienteMetaHttp: ClienteMeta = {
       const bytes = Buffer.from(await resposta.arrayBuffer());
       if (bytes.length > MAX_FOTO_BYTES) return null;
       const tipo = tipoDaImagem(bytes);
-      return tipo === 'image/jpeg' || tipo === 'image/png' ? { bytes, tipo } : null;
+      if (tipo === 'image/jpeg' || tipo === 'image/png') return { bytes, tipo };
+      // Desenho em SVG (as fotos da demonstração): vai convertido em PNG.
+      const png = !tipo && ehSvg(bytes) ? await svgParaPng(bytes) : null;
+      return png && png.length <= MAX_FOTO_BYTES ? { bytes: png, tipo: 'image/png' } : null;
     } catch {
       return null;
     }

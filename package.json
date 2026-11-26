@@ -17,11 +17,13 @@
     "db:local": "node api/scripts/db-local.mjs"
   },
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
     "@nestjs/common": "^10.4.15",
     "@nestjs/core": "^10.4.15",
     "@nestjs/platform-express": "^10.4.15",
     "@nestjs/throttler": "^6.7.1",
     "@prisma/client": "^6.19.3",
+    "@resvg/resvg-wasm": "^2.6.2",
     "basic-ftp": "^5.3.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",

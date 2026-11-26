@@ -227,7 +227,7 @@ export class WhatsappMetaService {
   private async fotosParaEnvio(conta: { telefoneId: string; token: string }, produtos: Produto[]): Promise<string[]> {
     const fotos = await Promise.all(produtos.map((p) => this.meta.baixarFoto(fotoDe(p)!)));
     const ruins = produtos.filter((_, i) => !fotos[i]).map((p) => p.nome);
-    if (ruins.length) throw invalido(`A foto destes produtos não abriu ou não é JPG/PNG, e a Meta só aceita esses formatos: ${ruins.join('; ')}.`);
+    if (ruins.length) throw invalido(`A foto destes produtos não abriu ou não está em JPG, PNG ou SVG (a Meta só aceita JPG e PNG; SVG é convertido): ${ruins.join('; ')}.`);
     // Uma de cada vez: subir em paralelo dispara o limite da Meta à toa. A etapa vai na mensagem para o diagnóstico.
     const ids: string[] = [];
     for (const f of fotos) {
