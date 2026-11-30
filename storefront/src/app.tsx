@@ -283,7 +283,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
 
   let conteudoPainel = null;
   if (painel) {
-    if (finalizado) conteudoPainel = totem ? <ConfirmadoTotem sessao={sessao} aoNovaCompra={totem.recomecar} /> : <Confirmado sessao={sessao} />;
+    if (finalizado) conteudoPainel = totem ? <ConfirmadoTotem sessao={sessao} abertura={abertura} aoNovaCompra={totem.recomecar} /> : <Confirmado sessao={sessao} />;
     else if (painel === 'diferencas' && diferencas)
       conteudoPainel = <Diferencas diferencas={diferencas.lista} aoConfirmar={() => finalizar(diferencas.corpo)} aoVoltar={() => setPainel('carrinho')} />;
     else if (painel === 'checkout' && linhasDoCarrinho(carrinho).length && totem)

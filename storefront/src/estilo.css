@@ -472,3 +472,26 @@ img.totem-logo { max-height: 96px; max-width: 280px; object-fit: contain; }
 .totem-confirmado .totem-numero-rotulo { margin: 0; font-size: 17px; }
 .totem-confirmado .totem-numero { margin: 0 0 10px; font-family: var(--fonte-titulo); font-size: clamp(56px, 12vw, 88px); line-height: 1; color: var(--texto); font-weight: 600; }
 .totem-confirmado .totem-instrucao { font-size: 18px; color: var(--texto); }
+
+/* Comprovante do totem (não fiscal): só aparece no papel, em impressora térmica de 80 mm. */
+.comprovante { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  html, body { background: #fff !important; padding: 0 !important; }
+  body * { visibility: hidden; }
+  .comprovante, .comprovante * { visibility: visible; }
+  .comprovante {
+    display: block; position: absolute; left: 0; top: 0; width: 72mm; padding: 3mm 4mm;
+    color: #000; font: 12px/1.35 ui-monospace, "Courier New", monospace; text-align: left;
+  }
+  .comprovante p { margin: 0 0 1mm; color: #000; }
+  .comprovante hr { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
+  .comprovante-loja { font-weight: 700; font-size: 14px; text-align: center; }
+  .comprovante-rotulo { text-align: center; letter-spacing: .2em; }
+  .comprovante-numero { font-size: 30px; font-weight: 700; text-align: center; }
+  .comprovante-cliente { text-align: center; font-size: 15px; font-weight: 700; }
+  .comprovante-item { display: flex; justify-content: space-between; gap: 3mm; }
+  .comprovante-item span:last-child { flex: none; white-space: nowrap; }
+  .comprovante-total { font-weight: 700; font-size: 14px; }
+  .comprovante-aviso { text-align: center; }
+}

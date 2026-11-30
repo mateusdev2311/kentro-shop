@@ -26,6 +26,9 @@ export interface TotemAdmin {
   /** A loja de retirada (null = foi apagada da configuração: o totem não vende até escolher outra). */
   loja: LojaRetirada | null;
   ativo: boolean;
+  imprimirComprovante: boolean;
+  /** Horas sem pagamento até cancelar no ERP; 0 = não cancela. */
+  cancelarSemPagamentoHoras: number;
   criadoEm: string;
 }
 
@@ -81,6 +84,8 @@ export class TotensService {
         ...(dto.nome !== undefined ? { nome: this.nomeValido(dto.nome) } : {}),
         ...(dto.lojaRetiradaId !== undefined ? { lojaRetiradaId: dto.lojaRetiradaId } : {}),
         ...(dto.ativo !== undefined ? { ativo: dto.ativo } : {}),
+        ...(dto.imprimirComprovante !== undefined ? { imprimirComprovante: dto.imprimirComprovante } : {}),
+        ...(dto.cancelarSemPagamentoHoras !== undefined ? { cancelarSemPagamentoHoras: dto.cancelarSemPagamentoHoras || null } : {}),
       },
     });
     return this.paraAdmin(totem, lojas);
@@ -164,6 +169,8 @@ export class TotensService {
       lojaRetiradaId: t.lojaRetiradaId,
       loja: lojas.find((l) => l.id === t.lojaRetiradaId) ?? null,
       ativo: t.ativo,
+      imprimirComprovante: t.imprimirComprovante,
+      cancelarSemPagamentoHoras: t.cancelarSemPagamentoHoras ?? 0,
       criadoEm: t.criadoEm.toISOString(),
     };
   }

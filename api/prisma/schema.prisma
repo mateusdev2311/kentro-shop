@@ -298,6 +298,10 @@ model Totem {
   /// Id de uma das lojas de retirada da configuração.
   lojaRetiradaId String   @map("loja_retirada_id")
   ativo          Boolean  @default(true)
+  /// Imprime o comprovante (não fiscal) com o número do pedido ao finalizar.
+  imprimirComprovante       Boolean @default(false) @map("imprimir_comprovante")
+  /// Cancela no ERP o pedido que não passou pelo caixa depois destas horas. Nulo = não cancela.
+  cancelarSemPagamentoHoras Int?    @map("cancelar_sem_pagamento_horas")
   criadoEm       DateTime @default(now()) @map("criado_em")
   atualizadoEm   DateTime @updatedAt @map("atualizado_em")
 

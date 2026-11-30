@@ -30,6 +30,7 @@ interface Estado {
   compras: number;
   foraDoAr: boolean;
   falharPedido: boolean;
+  imprimir: boolean;
 }
 let estado: Estado;
 
@@ -78,7 +79,7 @@ async function servidor(url: string, init?: RequestInit): Promise<Response> {
       entrega: { habilitada: false },
       retirada: { habilitada: true, lojas: [LOJA] },
       frete: { regra: 'a_combinar' },
-      totem: { nome: 'Entrada', loja: LOJA, disponivel: true },
+      totem: { nome: 'Entrada', loja: LOJA, disponivel: true, imprimir: estado.imprimir },
     };
     return json(200, abertura);
   }
@@ -91,6 +92,7 @@ async function servidor(url: string, init?: RequestInit): Promise<Response> {
     const c = corpo as { pagamento: { forma: string } };
     return json(200, {
       ...sessao(token, 'pedido_criado'),
+      cliente: { nome: (corpo as { nome: string }).nome, telefone: '' },
       checkout: { tipo: 'retirada', loja: LOJA, observacoes: '', pagamento: c.pagamento },
       pedido: { idExterno: '8-901', numero: '901', status: 'ATIVO' },
     });
@@ -155,7 +157,8 @@ async function comprar() {
 
 beforeEach(() => {
   window.scrollTo = jest.fn();
-  estado = { chamadas: [], compras: 0, foraDoAr: false, falharPedido: false };
+  estado = { chamadas: [], compras: 0, foraDoAr: false, falharPedido: false, imprimir: false };
+  window.print = jest.fn();
 });
 afterEach(() => {
   act(() => render(null, raiz));
@@ -207,6 +210,42 @@ describe('totem de autoatendimento', () => {
     // A compra nova é outra sessão (outro token), com o carrinho dela.
     expect(chamadas('/sessao')).toHaveLength(2);
     expect(estado.chamadas.some((c) => c.caminho === '/v1/catalogo/tok2/abrir')).toBe(true);
+  });
+
+  it('com a impressão ligada, imprime o comprovante (não fiscal) com o número do pedido; dá para imprimir de novo', async () => {
+    estado.imprimir = true;
+    await montar();
+    await comprar();
+    digitar('#f-nome', 'Joana');
+    await clicar(botao('Cartão'));
+    await clicar(botao('Enviar pedido'));
+    await ate(() => tem('nº 901'));
+    expect(tem('Pegue o comprovante, vá ao caixa')).toBe(true);
+    await ate(() => (window.print as jest.Mock).mock.calls.length === 1);
+    const comprovante = raiz.querySelector('.comprovante')!;
+    const texto = comprovante.textContent!.replace(/\s/g, ' ');
+    expect(texto).toContain('Farmácia Boa Saúde');
+    expect(texto).toContain('Autoatendimento · Entrada');
+    expect(texto).toContain('PEDIDOnº 901Joana');
+    expect(texto).toContain('2× Dipirona 500 mgR$ 25,00');
+    expect(texto).toContain('Pagamento no caixa: Cartão');
+    expect(texto).toContain('Retirada: Loja Centro');
+    expect(texto).toContain('Não é documento fiscal.');
+    await clicar(botao('Imprimir o comprovante de novo'));
+    expect(window.print).toHaveBeenCalledTimes(2);
+  });
+
+  it('sem a impressão ligada, não imprime nem mostra o comprovante', async () => {
+    await montar();
+    await comprar();
+    digitar('#f-nome', 'Joana');
+    await clicar(botao('PIX'));
+    await clicar(botao('Enviar pedido'));
+    await ate(() => tem('nº 901'));
+    await esperar(500);
+    expect(window.print).not.toHaveBeenCalled();
+    expect(raiz.querySelector('.comprovante')).toBeNull();
+    expect(tem('Imprimir o comprovante de novo')).toBe(false);
   });
 
   it('o sistema da loja recusou: o erro aparece e dá para tentar de novo', async () => {

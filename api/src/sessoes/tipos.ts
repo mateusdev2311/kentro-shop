@@ -1,5 +1,5 @@
 import { LojaRetirada } from '../config-loja/config-loja.service';
-import { PagamentoNaEntrega } from '../contratos/modelo';
+import { DocumentoFiscal, PagamentoNaEntrega } from '../contratos/modelo';
 
 export interface DadosEntrega {
   nome: string;
@@ -112,6 +112,8 @@ export interface PedidoNaLoja {
   /** Última situação lida (ex.: "Em separação"). */
   descricao?: string;
   cancelavel?: boolean;
+  /** Pago na loja: o documento fiscal emitido no caixa (ex.: NFC-e). */
+  pago?: DocumentoFiscal;
   atualizadoEm?: string;
 }
 

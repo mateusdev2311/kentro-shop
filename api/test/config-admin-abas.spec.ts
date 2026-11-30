@@ -559,7 +559,22 @@ describe('abas de configuração do Admin', () => {
       select.value = 'sul';
       select.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
       await t.esperar(5);
-      expect(chamadasDe('PATCH', '/v1/loja/totens/t1').map((c) => JSON.parse(c.body!))).toEqual([{ ativo: false }, { lojaRetiradaId: 'sul' }]);
+      const prazo = t.document.querySelectorAll('[data-totem="t1"] select')[1] as HTMLSelectElement;
+      expect([...prazo.options].map((o) => o.value)).toEqual(['0', '1', '2', '4', '8', '12', '24']);
+      prazo.value = '4';
+      prazo.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
+      await t.esperar(5);
+      expect(t.texto('resultado-totens')).toBe('Pedido do totem que não passar pelo caixa em 4 h será cancelado no sistema da loja.');
+      const impressao = t.document.querySelector('[data-totem="t1"] input[type=checkbox]') as HTMLInputElement;
+      impressao.checked = true;
+      impressao.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
+      await t.esperar(5);
+      expect(chamadasDe('PATCH', '/v1/loja/totens/t1').map((c) => JSON.parse(c.body!))).toEqual([
+        { ativo: false },
+        { lojaRetiradaId: 'sul' },
+        { cancelarSemPagamentoHoras: 4 },
+        { imprimirComprovante: true },
+      ]);
       botoes().find((b) => b.textContent === 'Remover')!.click();
       await t.esperar(5);
       expect(chamadasDe('DELETE', '/v1/loja/totens/t1')).toHaveLength(1);

@@ -40,6 +40,8 @@ export interface Relatorio {
     retirada: number;
     /** Pedidos que entraram no sistema da loja (ERP, Nuvemshop…). */
     naLoja: number;
+    /** Desses, os que já passaram pelo caixa da loja (documento fiscal emitido). */
+    pagosNaLoja: number;
   };
   porOrigem: (Numeros & { origem: Origem })[];
   /** Atendentes que geraram links ou fecharam pedidos pelo painel. */
@@ -176,7 +178,7 @@ export class RelatoriosService {
       if (origemDe(g.origem) === 'totem') doTotem(g.geradoPor).convertidos += g._count._all;
     }
 
-    const resumo: Relatorio['resumo'] = { ...vazio(), abertos, ticketMedio: 0, cancelados: 0, valorCancelado: 0, entrega: 0, retirada: 0, naLoja: 0 };
+    const resumo: Relatorio['resumo'] = { ...vazio(), abertos, ticketMedio: 0, cancelados: 0, valorCancelado: 0, entrega: 0, retirada: 0, naLoja: 0, pagosNaLoja: 0 };
     const quemFinalizou: Relatorio['quemFinalizou'] = { cliente: { pedidos: 0, valor: 0 }, atendente: { pedidos: 0, valor: 0 } };
     const diaria = new Map<string, { links: number; pedidos: number; valor: number }>();
     for (let t = p.inicio.getTime(); t < p.fim.getTime(); t += DIA_MS) diaria.set(diaDe(new Date(t)), { links: 0, pedidos: 0, valor: 0 });
@@ -223,6 +225,7 @@ export class RelatoriosService {
       if (checkout?.tipo === 'entrega') resumo.entrega += 1;
       if (checkout?.tipo === 'retirada') resumo.retirada += 1;
       if (pedido) resumo.naLoja += 1;
+      if (pedido?.pago) resumo.pagosNaLoja += 1;
       const o = porOrigem.get(origem)!;
       o.pedidos += 1;
       o.valor += total;

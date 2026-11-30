@@ -3,6 +3,7 @@ import {
   TABELA_PAGAMENTO,
   TABELA_PEDIDO,
   VIEW_CONDICOES_PAGAMENTO,
+  VIEW_CUPONS,
   VIEW_FILIAL_LOGADA,
   VIEW_PRODUTOS,
 } from '../../src/conectores/automatiza/automatiza.conector';
@@ -76,6 +77,8 @@ export interface OpcoesBancoMemoria {
   condicoes?: Linha[];
   /** Falha o comando de gravação que tiver este trecho (ex.: a tabela de pagamento). */
   falharEm?: string;
+  /** Cupons fiscais emitidos no caixa (a view liga o cupom ao código do Kentro Shop). */
+  cupons?: Linha[];
 }
 
 export interface BancoMemoria extends ClienteBanco {
@@ -123,6 +126,7 @@ export function bancoEmMemoria(credenciais: Record<string, string>, opcoes: Opco
   const ler = (sql: string, parametros: unknown[], fonte: TabelasPedido): Linha[] => {
     if (sql.includes(`FROM ${VIEW_FILIAL_LOGADA}`)) return filial ? [filial] : [];
     if (sql.includes(VIEW_CONDICOES_PAGAMENTO)) return opcoes.condicoes ?? CONDICOES_PAGAMENTO;
+    if (sql.includes(VIEW_CUPONS)) return (opcoes.cupons ?? []).filter((c) => c.codigo_pedido_ecommerce === parametros[0]).slice(0, 1);
     if (sql.includes(VIEW_PRODUTOS)) {
       // Como o WHERE do conector: situação pedida e estoque positivo.
       return linhas.filter((l) => l.situacao === parametros[0] && Number(l.estoque) > 0);

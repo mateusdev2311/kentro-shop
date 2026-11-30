@@ -4,6 +4,7 @@ import request from 'supertest';
 import { Conector } from '../src/conectores/nucleo/conector';
 import { RecusadoPelaPlataforma } from '../src/conectores/nucleo/erros';
 import { PedidoParaCriar } from '../src/contratos/modelo';
+import { AcompanhamentoPedidosService } from '../src/sessoes/acompanhamento-pedidos.service';
 import { AvisoKentro } from '../src/sessoes/aviso-kentro';
 import { criarAppDeTeste } from './app';
 import { gerarLink, lojaIntegrada, LojaDeTeste } from './apoio-sessao';
@@ -14,7 +15,7 @@ const prisma = new PrismaClient();
 
 /** Sistema da loja que recebe o pedido para pagar na loja (como o ERP da Automatiza). */
 const pedidos: PedidoParaCriar[] = [];
-const controle = { falhar: false, numero: 500 };
+const controle = { falhar: false, numero: 500, pagos: [] as string[], cancelados: [] as string[] };
 const erp: Conector = {
   ...conectorFalso,
   pagamentoNaEntrega: true,
@@ -24,6 +25,16 @@ const erp: Conector = {
     pedidos.push(pedido);
     controle.numero += 1;
     return { idExterno: `8-${controle.numero}`, numero: String(controle.numero), status: 'ATIVO' };
+  },
+  // Como o ERP: pago = cupom fiscal emitido no caixa.
+  async situacaoPedido(_ctx, id) {
+    if (controle.cancelados.includes(id)) return { status: 'CANCELADO', descricao: 'Cancelado', cancelavel: false };
+    if (controle.pagos.includes(id)) return { status: 'PAGO', descricao: 'Pago na loja · NFC-e nº 77', cancelavel: false, pago: { numero: '77' } };
+    return { status: 'ATIVO', descricao: 'Recebido pela loja', cancelavel: true };
+  },
+  async cancelarPedido(_ctx, id) {
+    controle.cancelados.push(id);
+    return { status: 'CANCELADO', descricao: 'Cancelado', cancelavel: false };
   },
 };
 
@@ -65,6 +76,8 @@ describe('totem de autoatendimento', () => {
     avisos.length = 0;
     controle.falhar = false;
     controle.numero = 500;
+    controle.pagos = [];
+    controle.cancelados = [];
     await limparBanco(prisma);
     loja = await lojaIntegrada(app);
   });
@@ -219,6 +232,61 @@ describe('totem de autoatendimento', () => {
     await admin('patch', `/${totens[0].id}`).send({ ativo: false });
     expect((await finalizar(token, PAGAR)).body.erro.codigo).toBe('TOTEM_INDISPONIVEL');
     expect(pedidos).toEqual([]);
+  });
+
+  it('o admin liga a impressão do comprovante e o cancelamento do não pago; a tela do totem sabe se imprime', async () => {
+    const codigo = await lojaPronta();
+    const { totens } = (await admin('get', '')).body;
+    expect(totens[0]).toMatchObject({ imprimirComprovante: false, cancelarSemPagamentoHoras: 0 });
+    expect((await admin('patch', `/${totens[0].id}`).send({ cancelarSemPagamentoHoras: 3 })).body.erro.mensagem).toContain('Escolha em quantas horas cancelar o pedido não pago.');
+    const r = await admin('patch', `/${totens[0].id}`).send({ imprimirComprovante: true, cancelarSemPagamentoHoras: 4 });
+    expect(r.body).toMatchObject({ imprimirComprovante: true, cancelarSemPagamentoHoras: 4 });
+    const { token } = (await iniciar(codigo)).body;
+    expect((await http().get(`/v1/catalogo/${token}/abrir`).set('X-Forwarded-For', ip())).body.totem).toMatchObject({ imprimir: true });
+    expect((await admin('patch', `/${totens[0].id}`).send({ cancelarSemPagamentoHoras: 0 })).body.cancelarSemPagamentoHoras).toBe(0);
+  });
+
+  it('acompanhamento: lê se foi pago no caixa e cancela o pedido do totem não pago depois do prazo', async () => {
+    const codigo = await lojaPronta();
+    const { totens } = (await admin('get', '')).body;
+    await admin('patch', `/${totens[0].id}`).send({ cancelarSemPagamentoHoras: 4 });
+    const comprar = async () => {
+      const { token } = (await iniciar(codigo)).body;
+      await carrinho(token, [{ produtoId: 'id-A1', quantidade: 1 }]);
+      return (await finalizar(token, PAGAR)).body as { id: string; pedido: { idExterno: string } };
+    };
+    const pago = await comprar(); // 501: passou pelo caixa
+    const naoPago = await comprar(); // 502: ninguém pagou
+    const recente = await comprar(); // 503: ainda dentro do prazo
+    controle.pagos.push(pago.pedido.idExterno);
+    const cincoHorasAtras = new Date(Date.now() - 5 * 3_600_000);
+    await prisma.sessao.updateMany({ where: { id: { in: [pago.id, naoPago.id] } }, data: { finalizadaEm: cincoHorasAtras } });
+
+    const acompanhamento = app.get(AcompanhamentoPedidosService);
+    expect(await acompanhamento.rodada()).toEqual({ lidos: 3, cancelados: 1 });
+    expect(controle.cancelados).toEqual([naoPago.pedido.idExterno]);
+
+    const pedidoDe = async (id: string) => ((await prisma.sessao.findUniqueOrThrow({ where: { id } })).pedido as { status: string; descricao: string; pago?: object });
+    expect(await pedidoDe(pago.id)).toMatchObject({ status: 'PAGO', descricao: 'Pago na loja · NFC-e nº 77', pago: { numero: '77' } });
+    expect(await pedidoDe(naoPago.id)).toMatchObject({ status: 'CANCELADO' });
+    expect(await pedidoDe(recente.id)).toMatchObject({ status: 'ATIVO', cancelavel: true });
+    const evento = await prisma.eventoSessao.findFirstOrThrow({ where: { sessaoId: naoPago.id }, orderBy: { em: 'desc' } });
+    expect(evento.texto).toBe('Pedido nº 502 cancelado na loja: não passou pelo caixa em 4 h (totem Totem da entrada)');
+
+    // Na rodada seguinte, pago e cancelado não são lidos de novo; o recente continua sendo acompanhado.
+    expect(await acompanhamento.rodada()).toEqual({ lidos: 1, cancelados: 0 });
+    const rel = (await http().get('/v1/loja/relatorios').set('X-Loja-Chave', loja.chaveAdmin)).body;
+    expect(rel.resumo).toMatchObject({ naLoja: 2, pagosNaLoja: 1, cancelados: 1 });
+  });
+
+  it('acompanhamento: sem prazo no totem, o pedido não pago nunca é cancelado', async () => {
+    const codigo = await lojaPronta();
+    const { token } = (await iniciar(codigo)).body;
+    await carrinho(token, [{ produtoId: 'id-A1', quantidade: 1 }]);
+    const { id } = (await finalizar(token, PAGAR)).body;
+    await prisma.sessao.update({ where: { id }, data: { finalizadaEm: new Date(Date.now() - 30 * 3_600_000) } });
+    expect(await app.get(AcompanhamentoPedidosService).rodada()).toEqual({ lidos: 1, cancelados: 0 });
+    expect(controle.cancelados).toEqual([]);
   });
 
   it('relatórios: o totem é uma origem própria, com os números de cada aparelho', async () => {

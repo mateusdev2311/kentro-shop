@@ -427,6 +427,34 @@ describe('conector ERP Automatiza: pedido gravado no banco', () => {
     expect(tabelas[TABELA_PEDIDO][1].Situacao).toBe('ATIVO');
   });
 
+  it('pago no caixa: o cupom fiscal ligado ao código do Kentro Shop vale mais que a situação do pedido', async () => {
+    const tabelas = tabelasVazias();
+    const cupons: Record<string, unknown>[] = [];
+    const banco = bancoEmMemoria(CREDENCIAIS_BANCO, { tabelas, cupons });
+    const { idExterno } = await conectorAutomatiza.criarPedido!(comPedido(banco), PEDIDO);
+    expect((await conectorAutomatiza.situacaoPedido!(comPedido(banco), idExterno)).status).toBe('ATIVO');
+
+    // A loja fatura a pré-venda no caixa: o pedido continua ATIVO no ERP, mas a NFC-e aponta para a sessão.
+    cupons.push({ codigo_pedido_ecommerce: 'sessao-0001', numero_nota: 4521, chave_acesso: '3126...0001', data_lancamento: '2026-11-30 10:12:00' });
+    expect(await conectorAutomatiza.situacaoPedido!(comPedido(banco), idExterno)).toEqual({
+      status: 'PAGO',
+      descricao: 'Pago na loja · NFC-e nº 4521',
+      cancelavel: false,
+      pago: { numero: '4521', chave: '3126...0001', em: '2026-11-30 10:12:00' },
+    });
+    expect(banco.consultas.at(-1)).toMatchObject({ operacao: 'cupom_pedido', parametros: ['sessao-0001'] });
+
+    // Pago não se cancela pelo Kentro Shop, nem com o pedido ainda ATIVO.
+    await expect(conectorAutomatiza.cancelarPedido!(comPedido(banco), idExterno)).rejects.toThrow(
+      'O pedido já foi pago na loja (NFC-e nº 4521): o cancelamento precisa ser feito pela loja.',
+    );
+    expect(tabelas[TABELA_PEDIDO][0].Situacao).toBe('ATIVO');
+
+    // Cancelado continua cancelado (não precisa olhar o cupom).
+    tabelas[TABELA_PEDIDO][0].Situacao = 'CANCELADO';
+    expect((await conectorAutomatiza.situacaoPedido!(comPedido(banco), idExterno)).status).toBe('CANCELADO');
+  });
+
   it('a gravação só aceita INSERT/UPDATE nas tabelas do pedido', () => {
     expect(() => conferirGravacao('DELETE FROM pedido_ecommerce', ['pedido_ecommerce'])).toThrow(RecusadoPelaPlataforma);
     expect(() => conferirGravacao('INSERT INTO produtos (a) VALUES (?)', ['pedido_ecommerce'])).toThrow(RecusadoPelaPlataforma);

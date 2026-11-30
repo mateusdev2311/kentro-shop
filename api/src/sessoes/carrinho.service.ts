@@ -422,7 +422,14 @@ export class CarrinhoService {
   }
 
   private async gravarSituacao(sessaoId: string, pedido: PedidoNaLoja, situacao: SituacaoPedido, evento: string | null): Promise<void> {
-    const novo: PedidoNaLoja = { ...pedido, status: situacao.status, descricao: situacao.descricao, cancelavel: situacao.cancelavel, atualizadoEm: new Date().toISOString() };
+    const novo: PedidoNaLoja = {
+      ...pedido,
+      status: situacao.status,
+      descricao: situacao.descricao,
+      cancelavel: situacao.cancelavel,
+      ...(situacao.pago ? { pago: situacao.pago } : {}),
+      atualizadoEm: new Date().toISOString(),
+    };
     await this.prisma.$transaction(async (tx) => {
       await tx.sessao.update({ where: { id: sessaoId }, data: { pedido: novo as unknown as Prisma.InputJsonValue } });
       if (evento) await this.sessoes.registrar(sessaoId, 'pedido', evento, 'sistema', tx);
@@ -439,12 +446,15 @@ export class CarrinhoService {
     return this.sessoes.completa(sessao.id);
   }
 
-  /** Cancela o pedido na plataforma, enquanto ela ainda deixa (no ERP: antes de a loja começar a separar). */
-  async cancelarPedido(lojaId: string, sessaoId: string, atendente = ''): Promise<SessaoCompleta> {
+  /**
+   * Cancela o pedido na plataforma, enquanto ela ainda deixa (no ERP: antes de a loja começar a separar e de passar
+   * pelo caixa). `motivo` substitui o texto da atividade (ex.: o cancelamento automático do totem).
+   */
+  async cancelarPedido(lojaId: string, sessaoId: string, atendente = '', motivo = ''): Promise<SessaoCompleta> {
     const { sessao, pedido, conector, ctx } = await this.pedidoDaSessao(lojaId, sessaoId);
     if (!conector.cancelarPedido) throw new ErroApi(409, 'SEM_CANCELAMENTO', `O cancelamento é feito direto na ${conector.nome}.`);
     const situacao = await conector.cancelarPedido(ctx, pedido.idExterno);
-    await this.gravarSituacao(sessao.id, pedido, situacao, `Pedido nº ${pedido.numero} cancelado na loja${atendente ? ` por ${atendente}` : ''}`);
+    await this.gravarSituacao(sessao.id, pedido, situacao, motivo || `Pedido nº ${pedido.numero} cancelado na loja${atendente ? ` por ${atendente}` : ''}`);
     return this.sessoes.completa(sessao.id);
   }
 

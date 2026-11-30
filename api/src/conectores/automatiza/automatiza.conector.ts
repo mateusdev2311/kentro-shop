@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Categoria, FormaPagamento, PedidoCriado, PedidoParaCriar, Produto, SituacaoPedido } from '../../contratos/modelo';
+import { Categoria, DocumentoFiscal, FormaPagamento, PedidoCriado, PedidoParaCriar, Produto, SituacaoPedido } from '../../contratos/modelo';
 import { camposMysql, ClienteBanco, destinoBanco, Linha, lerCredenciaisBanco, TransacaoBanco } from '../nucleo/banco';
 import { CampoCredencial, CatalogoLocal, Conector, CtxConector, ProdutoSincronizado } from '../nucleo/conector';
 import { RecusadoPelaPlataforma } from '../nucleo/erros';
@@ -16,6 +16,7 @@ import { camposFtpFotos, destinoFtp, lerCredenciaisFtp } from '../nucleo/ftp';
 export const VIEW_PRODUTOS = 'view_ecommerce_delivery_produtos';
 export const VIEW_FILIAL_LOGADA = 'view_ecommerce_delivery_filial_logada';
 export const VIEW_CONDICOES_PAGAMENTO = 'view_ecommerce_delivery_condicao_pamento';
+export const VIEW_CUPONS = 'view_ecommerce_delivery_cupons_fiscais';
 export const TABELA_PEDIDO = 'pedido_ecommerce';
 export const TABELA_ITENS = 'itens_pedido_ecommerce';
 export const TABELA_PAGAMENTO = 'itens_pedido_ecommerce_pagamento';
@@ -365,9 +366,31 @@ export function situacaoDaLinha(l: Linha): SituacaoPedido {
 }
 
 /** Lê o pedido do Kentro Shop na filial logada (pedido de outra filial ou de outro parceiro não aparece). */
-const SQL_SITUACAO = `SELECT p.Situacao, p.Status_Transmissao FROM ${TABELA_PEDIDO} p
+const SQL_SITUACAO = `SELECT p.Situacao, p.Status_Transmissao, p.peecCodigo_Ecommerce FROM ${TABELA_PEDIDO} p
   JOIN ${VIEW_FILIAL_LOGADA} f ON f.codigo_filial = p.filiCodigo
   WHERE p.Codigo = ? AND p.filiCodigo = ? AND p.peecParceiro = ? LIMIT 1`;
+
+/**
+ * Cupom fiscal do pedido: o caixa da loja fatura a pré-venda e a NFC-e fica ligada ao código do Kentro Shop
+ * (peecCodigo_Ecommerce = a sessão). É o sinal confiável de "pago": a Situacao do pedido nem sempre acompanha a venda.
+ */
+const SQL_CUPOM = `SELECT numero_nota, chave_acesso, data_lancamento FROM ${VIEW_CUPONS} WHERE codigo_pedido_ecommerce = ? LIMIT 1`;
+
+async function cupomDoPedido(consultar: (sql: string, parametros: unknown[]) => Promise<Linha[]>, referencia: unknown): Promise<DocumentoFiscal | null> {
+  const codigo = texto(referencia);
+  if (!codigo) return null;
+  const [cupom] = await consultar(SQL_CUPOM, [codigo]);
+  if (!cupom) return null;
+  const numero = texto(cupom.numero_nota);
+  const chave = texto(cupom.chave_acesso);
+  const em = texto(cupom.data_lancamento);
+  return { numero, ...(chave ? { chave } : {}), ...(em ? { em } : {}) };
+}
+
+/** Pago no caixa: vale mais que a Situacao do pedido (a loja pode faturar sem mudar o pedido). */
+export function situacaoPaga(pago: DocumentoFiscal): SituacaoPedido {
+  return { status: 'PAGO', descricao: pago.numero ? `Pago na loja · NFC-e nº ${pago.numero}` : 'Pago na loja', cancelavel: false, pago };
+}
 
 function configObrigatoria(ctx: CtxConector): ConfigPedido {
   const config = lerConfigPedido(ctx.credenciais);
@@ -382,10 +405,13 @@ async function cancelarNoErp(tx: TransacaoBanco, config: ConfigPedido, filial: n
   const [logada] = await tx.consultar(`SELECT codigo_filial FROM ${VIEW_FILIAL_LOGADA} LIMIT 1`);
   if (Number(logada?.codigo_filial) !== filial) throw pedidoSumiu();
   const [linha] = await tx.consultar(
-    `SELECT Situacao, Status_Transmissao FROM ${TABELA_PEDIDO} WHERE Codigo = ? AND filiCodigo = ? AND peecParceiro = ? LIMIT 1 FOR UPDATE`,
+    `SELECT Situacao, Status_Transmissao, peecCodigo_Ecommerce FROM ${TABELA_PEDIDO} WHERE Codigo = ? AND filiCodigo = ? AND peecParceiro = ? LIMIT 1 FOR UPDATE`,
     [codigo, filial, config.parceiro],
   );
   if (!linha) throw pedidoSumiu();
+  // Já passou pelo caixa: o pedido pode continuar ATIVO no ERP, mas cancelar agora desfaria uma venda paga.
+  const pago = await cupomDoPedido((sql, p) => tx.consultar(sql, p), linha.peecCodigo_Ecommerce);
+  if (pago) throw new RecusadoPelaPlataforma(`O pedido já foi pago na loja (NFC-e nº ${pago.numero}): o cancelamento precisa ser feito pela loja.`);
   const atual = situacaoDaLinha(linha);
   if (atual.status === 'CANCELADO') return atual;
   if (!atual.cancelavel) throw new RecusadoPelaPlataforma(`O pedido já está ${atual.descricao.toLowerCase()} na loja: o cancelamento precisa ser feito pela loja.`);
@@ -461,9 +487,13 @@ export const conectorAutomatiza: Conector = {
   async situacaoPedido(ctx, idExterno) {
     const config = configObrigatoria(ctx);
     const { filial, codigo } = lerIdExterno(idExterno);
-    const [linha] = await banco(ctx).consultar('situacao_pedido', SQL_SITUACAO, [codigo, filial, config.parceiro]);
+    const cliente = banco(ctx);
+    const [linha] = await cliente.consultar('situacao_pedido', SQL_SITUACAO, [codigo, filial, config.parceiro]);
     if (!linha) throw pedidoSumiu();
-    return situacaoDaLinha(linha);
+    const atual = situacaoDaLinha(linha);
+    if (atual.status === 'CANCELADO') return atual;
+    const pago = await cupomDoPedido((sql, p) => cliente.consultar('cupom_pedido', sql, p), linha.peecCodigo_Ecommerce);
+    return pago ? situacaoPaga(pago) : atual;
   },
 
   // UPDATE só no cabeçalho do pedido, só do Kentro Shop, só na filial logada e só enquanto a loja não começou a separar.

@@ -300,6 +300,7 @@
   }
   .totens-lista .totem-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .totens-lista .totem-acoes select { width: auto; max-width: 240px; }
+  .totens-lista .totem-opcao { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
   .lista-simples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .lista-simples label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 12px; font-weight: 400; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); cursor: pointer; }
   .lista-simples label:has(input:checked) { background: var(--ks-superficie); color: var(--ext-color-text-muted); }
@@ -896,6 +897,9 @@
         <li><strong>Faça um pedido de teste</strong><span>Confira se ele chegou no sistema da loja com o nome do totem e cancele por lá.</span></li>
       </ol>
       <p class="ajuda">Sem toque por 90 segundos, a tela pergunta se o cliente ainda está ali e depois volta ao início, sem guardar nada da compra anterior. "Gerar link novo" derruba o link antigo: o app do tablet precisa ser instalado de novo.</p>
+      <h3>Comprovante e pagamento no caixa</h3>
+      <p class="ajuda">Com "Imprimir comprovante" marcado, o totem imprime ao finalizar um comprovante (não fiscal) com o número do pedido, o nome do cliente, os itens e o total. O cupom fiscal sai no caixa, como sempre. Para imprimir sem janela, use um computador com Windows e uma impressora térmica de 80 mm como impressora padrão, e abra o Chrome com <code>--kiosk --kiosk-printing</code> no atalho. No Android, o Chrome mostra a janela de impressão do sistema.</p>
+      <p class="ajuda">O Kentro Shop confere sozinho, a cada 15 minutos, se o pedido já passou pelo caixa (cupom fiscal emitido). Se escolher um prazo para "cancelar não pago", o pedido do totem que não passar pelo caixa nesse tempo é cancelado no sistema da loja; pedido já pago nunca é cancelado.</p>
     </section>
 
     <section id="aba-ia" class="cartao" hidden>
@@ -2447,7 +2451,7 @@
     limpar(numeros);
     infoSeq = 0;
     numeros.appendChild(numero('Valor em pedidos', reais(s.valor), 'Sem os cancelados', INFO_VALOR));
-    numeros.appendChild(numero('Pedidos', inteiro(s.pedidos), 'Entrega ' + s.entrega + ' · Retirada ' + s.retirada));
+    numeros.appendChild(numero('Pedidos', inteiro(s.pedidos), 'Entrega ' + s.entrega + ' · Retirada ' + s.retirada + (s.pagosNaLoja ? ' · Pagos na loja ' + s.pagosNaLoja : '')));
     numeros.appendChild(numero('Ticket médio', reais(s.ticketMedio)));
     numeros.appendChild(numero('Links enviados', inteiro(s.links), 'Abertos pelo cliente: ' + taxa(s.abertos, s.links)));
     numeros.appendChild(numero('Conversão', taxa(s.convertidos, s.links), s.convertidos + ' dos links viraram pedido'));
@@ -2679,6 +2683,32 @@
       if (escolha.value) mudarTotem(escolha, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { lojaRetiradaId: escolha.value } }), 'Loja do totem alterada.');
     });
     acoes.appendChild(escolha);
+    var prazo = document.createElement('select');
+    prazo.setAttribute('aria-label', 'Pedido não pago do totem ' + t.nome);
+    [[0, 'Não cancelar pedido não pago'], [1, 'Cancelar não pago em 1 h'], [2, 'Cancelar não pago em 2 h'], [4, 'Cancelar não pago em 4 h'],
+      [8, 'Cancelar não pago em 8 h'], [12, 'Cancelar não pago em 12 h'], [24, 'Cancelar não pago em 24 h']].forEach(function (o) {
+      var opcao = el('option', o[1]);
+      opcao.value = String(o[0]);
+      prazo.appendChild(opcao);
+    });
+    prazo.value = String(t.cancelarSemPagamentoHoras || 0);
+    prazo.addEventListener('change', function () {
+      var horas = Number(prazo.value);
+      mudarTotem(prazo, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { cancelarSemPagamentoHoras: horas } }),
+        horas ? 'Pedido do totem que não passar pelo caixa em ' + horas + ' h será cancelado no sistema da loja.' : 'Pedidos não pagos do totem não serão cancelados.');
+    });
+    acoes.appendChild(prazo);
+    var rotuloImpressao = el('label', null, 'totem-opcao');
+    var impressao = document.createElement('input');
+    impressao.type = 'checkbox';
+    impressao.checked = !!t.imprimirComprovante;
+    rotuloImpressao.appendChild(impressao);
+    rotuloImpressao.appendChild(document.createTextNode(' Imprimir comprovante'));
+    impressao.addEventListener('change', function () {
+      mudarTotem(impressao, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { imprimirComprovante: impressao.checked } }),
+        impressao.checked ? 'O totem vai imprimir o comprovante ao finalizar.' : 'Impressão do comprovante desligada.');
+    });
+    acoes.appendChild(rotuloImpressao);
     botao('Gerar link novo', '', function (b) {
       confirmarAutomacao('Gerar link novo', 'O link atual do totem "' + t.nome + '" para de funcionar na hora. O app do tablet precisa ser instalado de novo com o link novo.', 'Gerar link').then(function (r) {
         if (r && r.confirmed) mudarTotem(b, api('/v1/loja/totens/' + t.id + '/novo-codigo', { method: 'POST' }), 'Link novo gerado. Instale o app de novo no tablet.');

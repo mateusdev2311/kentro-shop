@@ -169,7 +169,7 @@ export interface Abertura {
   retirada: { habilitada: boolean; lojas: LojaRetirada[] };
   frete: RegraFrete;
   /** Compra no totem da loja física: retirada nesta loja, pagamento no caixa. Ausente = link do atendimento. */
-  totem?: { nome: string; loja: LojaRetirada | null; disponivel: boolean };
+  totem?: { nome: string; loja: LojaRetirada | null; disponivel: boolean; /** Imprime o comprovante ao finalizar. */ imprimir?: boolean };
 }
 
 /** Tela inicial do totem (antes de começar a compra). */

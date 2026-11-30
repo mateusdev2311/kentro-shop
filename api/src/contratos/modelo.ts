@@ -127,4 +127,15 @@ export interface SituacaoPedido {
   descricao: string;
   /** Ainda dá para cancelar pelo Kentro Shop. */
   cancelavel: boolean;
+  /** Pago na loja: o documento fiscal emitido para o pedido (ex.: NFC-e do caixa). Ausente = ainda não pago. */
+  pago?: DocumentoFiscal;
+}
+
+export interface DocumentoFiscal {
+  /** Número da nota (ex.: o da NFC-e). */
+  numero: string;
+  /** Chave de acesso, quando a plataforma informa. */
+  chave?: string;
+  /** Quando foi emitida (ISO ou como a plataforma devolve). */
+  em?: string;
 }
