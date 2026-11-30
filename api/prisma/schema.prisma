@@ -298,8 +298,10 @@ model Totem {
   /// Id de uma das lojas de retirada da configuração.
   lojaRetiradaId String   @map("loja_retirada_id")
   ativo          Boolean  @default(true)
-  /// Imprime o comprovante (não fiscal) com o número do pedido ao finalizar.
-  imprimirComprovante       Boolean @default(false) @map("imprimir_comprovante")
+  /// Como imprimir o comprovante (não fiscal) ao finalizar: nenhuma, navegador, usb, serial ou bluetooth.
+  impressora                String  @default("nenhuma")
+  /// Largura do papel da impressora térmica: 58 ou 80 mm.
+  papelMm                   Int     @default(80) @map("papel_mm")
   /// Cancela no ERP o pedido que não passou pelo caixa depois destas horas. Nulo = não cancela.
   cancelarSemPagamentoHoras Int?    @map("cancelar_sem_pagamento_horas")
   criadoEm       DateTime @default(now()) @map("criado_em")

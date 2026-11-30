@@ -299,9 +299,7 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .84em; word-break: break-all;
   }
   .totens-lista .totem-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .totens-lista .totem-acoes select { width: auto; max-width: 240px; }
-  .totens-lista .totem-opcao { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
-  .lista-simples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .totens-lista .totem-acoes select { width: auto; max-width: 240px; }  .lista-simples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .lista-simples label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 12px; font-weight: 400; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); cursor: pointer; }
   .lista-simples label:has(input:checked) { background: var(--ks-superficie); color: var(--ext-color-text-muted); }
   .lista-simples li.muted { grid-column: 1 / -1; }
@@ -898,7 +896,11 @@
       </ol>
       <p class="ajuda">Sem toque por 90 segundos, a tela pergunta se o cliente ainda está ali e depois volta ao início, sem guardar nada da compra anterior. "Gerar link novo" derruba o link antigo: o app do tablet precisa ser instalado de novo.</p>
       <h3>Comprovante e pagamento no caixa</h3>
-      <p class="ajuda">Com "Imprimir comprovante" marcado, o totem imprime ao finalizar um comprovante (não fiscal) com o número do pedido, o nome do cliente, os itens e o total. O cupom fiscal sai no caixa, como sempre. Para imprimir sem janela, use um computador com Windows e uma impressora térmica de 80 mm como impressora padrão, e abra o Chrome com <code>--kiosk --kiosk-printing</code> no atalho. No Android, o Chrome mostra a janela de impressão do sistema.</p>
+      <p class="ajuda">Com a impressão ligada, o comprovante (não fiscal) sai sozinho logo que o cliente finaliza: número do pedido, nome, itens, total e forma de pagamento. O cupom fiscal sai no caixa, como sempre. Escolha conforme a impressora:</p>
+      <ul class="ajuda">
+        <li><strong>Direto (USB, serial/COM ou Bluetooth):</strong> para térmicas que entendem ESC/POS (Elgin, Bematech, Epson, Daruma, Tanca, Knup e as portáteis). Abra o totem no Chrome do aparelho e toque em "Configurar impressora" na tela inicial uma vez; depois imprime sem janela. USB direto é para tablet Android (cabo OTG); no Windows use serial/COM ou a impressora padrão.</li>
+        <li><strong>Impressora padrão do aparelho:</strong> qualquer impressora instalada. Sem janela só no Windows, com o Chrome aberto por um atalho com <code>--kiosk --kiosk-printing</code> e a térmica como impressora padrão; no Android aparece a janela de impressão.</li>
+      </ul>
       <p class="ajuda">O Kentro Shop confere sozinho, a cada 15 minutos, se o pedido já passou pelo caixa (cupom fiscal emitido). Se escolher um prazo para "cancelar não pago", o pedido do totem que não passar pelo caixa nesse tempo é cancelado no sistema da loja; pedido já pago nunca é cancelado.</p>
     </section>
 
@@ -2620,6 +2622,13 @@
 
   // ── Aba Totens: autoatendimento na loja física ───────────────────────────
   // Cada totem é um link fixo e público. As lojas de retirada vêm da aba Entrega e frete.
+  var IMPRESSORAS_TOTEM = [
+    ['nenhuma', 'Sem comprovante impresso'],
+    ['navegador', 'Imprimir na impressora padrão do aparelho'],
+    ['usb', 'Imprimir direto: térmica USB (Android)'],
+    ['serial', 'Imprimir direto: térmica serial/COM (Windows)'],
+    ['bluetooth', 'Imprimir direto: térmica Bluetooth']
+  ];
   function lerTotens() {
     var lojas = (configuracoes && configuracoes.lojasRetirada) || [];
     var escolha = $('tot-loja');
@@ -2698,17 +2707,37 @@
         horas ? 'Pedido do totem que não passar pelo caixa em ' + horas + ' h será cancelado no sistema da loja.' : 'Pedidos não pagos do totem não serão cancelados.');
     });
     acoes.appendChild(prazo);
-    var rotuloImpressao = el('label', null, 'totem-opcao');
-    var impressao = document.createElement('input');
-    impressao.type = 'checkbox';
-    impressao.checked = !!t.imprimirComprovante;
-    rotuloImpressao.appendChild(impressao);
-    rotuloImpressao.appendChild(document.createTextNode(' Imprimir comprovante'));
-    impressao.addEventListener('change', function () {
-      mudarTotem(impressao, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { imprimirComprovante: impressao.checked } }),
-        impressao.checked ? 'O totem vai imprimir o comprovante ao finalizar.' : 'Impressão do comprovante desligada.');
+    var impressora = document.createElement('select');
+    impressora.setAttribute('aria-label', 'Impressão do comprovante no totem ' + t.nome);
+    impressora.setAttribute('data-totem-impressora', '');
+    IMPRESSORAS_TOTEM.forEach(function (o) {
+      var opcao = el('option', o[1]);
+      opcao.value = o[0];
+      impressora.appendChild(opcao);
     });
-    acoes.appendChild(rotuloImpressao);
+    impressora.value = t.impressora || 'nenhuma';
+    impressora.addEventListener('change', function () {
+      var modo = impressora.value;
+      mudarTotem(impressora, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { impressora: modo } }),
+        modo === 'nenhuma' ? 'O totem não vai imprimir comprovante.'
+          : modo === 'navegador' ? 'O totem vai imprimir na impressora padrão do aparelho.'
+            : 'O totem vai imprimir direto na impressora. Abra o totem no aparelho e toque em "Configurar impressora" uma vez.');
+    });
+    acoes.appendChild(impressora);
+    var papel = document.createElement('select');
+    papel.setAttribute('aria-label', 'Largura do papel do totem ' + t.nome);
+    papel.setAttribute('data-totem-papel', '');
+    [['80', 'Papel de 80 mm'], ['58', 'Papel de 58 mm']].forEach(function (o) {
+      var opcao = el('option', o[1]);
+      opcao.value = o[0];
+      papel.appendChild(opcao);
+    });
+    papel.value = String(t.papelMm || 80);
+    papel.hidden = !t.impressora || t.impressora === 'nenhuma';
+    papel.addEventListener('change', function () {
+      mudarTotem(papel, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { papelMm: Number(papel.value) } }), 'Largura do papel alterada.');
+    });
+    acoes.appendChild(papel);
     botao('Gerar link novo', '', function (b) {
       confirmarAutomacao('Gerar link novo', 'O link atual do totem "' + t.nome + '" para de funcionar na hora. O app do tablet precisa ser instalado de novo com o link novo.', 'Gerar link').then(function (r) {
         if (r && r.confirmed) mudarTotem(b, api('/v1/loja/totens/' + t.id + '/novo-codigo', { method: 'POST' }), 'Link novo gerado. Instale o app de novo no tablet.');

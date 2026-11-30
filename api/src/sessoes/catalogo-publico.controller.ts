@@ -94,7 +94,7 @@ export class CatalogoPublicoController {
         entrega: { habilitada: false },
         retirada: { habilitada: !!totem.loja, lojas: totem.loja ? [totem.loja] : [] },
         frete: { regra: 'a_combinar' },
-        totem: { nome: totem.nome, loja: totem.loja, disponivel: totem.disponivel && !!pedido?.pagamentoNaEntrega, imprimir: totem.imprimir },
+        totem: { nome: totem.nome, loja: totem.loja, disponivel: totem.disponivel && !!pedido?.pagamentoNaEntrega, impressao: totem.impressao },
       };
     }
     return {

@@ -6,7 +6,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { criarApi, criarApiTotem } from '../../../storefront/src/api';
 import { Totem, type Esperas } from '../../../storefront/src/totem';
-import type { Abertura, Sessao } from '../../../storefront/src/tipos';
+import type { Abertura, ImpressaoTotem, Sessao } from '../../../storefront/src/tipos';
 
 // Servidor falso das rotas do totem (/v1/totem/:codigo) e da compra (/v1/catalogo/:token).
 
@@ -30,7 +30,7 @@ interface Estado {
   compras: number;
   foraDoAr: boolean;
   falharPedido: boolean;
-  imprimir: boolean;
+  impressao: ImpressaoTotem | null;
 }
 let estado: Estado;
 
@@ -57,7 +57,7 @@ async function servidor(url: string, init?: RequestInit): Promise<Response> {
   estado.chamadas.push({ metodo, caminho: url, corpo });
   if (url === '/v1/totem/cod123') {
     if (estado.foraDoAr) return json(409, { erro: { codigo: 'TOTEM_INDISPONIVEL', mensagem: 'Este totem não está recebendo pedidos agora. Procure um atendente.' } });
-    return json(200, { nome: 'Entrada', tema: { nome: 'Farmácia Boa Saúde', corPrimaria: '#0f766e' } });
+    return json(200, { nome: 'Entrada', tema: { nome: 'Farmácia Boa Saúde', corPrimaria: '#0f766e' }, impressao: estado.impressao });
   }
   if (url === '/v1/totem/cod123/sessao') {
     estado.compras += 1;
@@ -79,7 +79,7 @@ async function servidor(url: string, init?: RequestInit): Promise<Response> {
       entrega: { habilitada: false },
       retirada: { habilitada: true, lojas: [LOJA] },
       frete: { regra: 'a_combinar' },
-      totem: { nome: 'Entrada', loja: LOJA, disponivel: true, imprimir: estado.imprimir },
+      totem: { nome: 'Entrada', loja: LOJA, disponivel: true, impressao: estado.impressao },
     };
     return json(200, abertura);
   }
@@ -99,6 +99,58 @@ async function servidor(url: string, init?: RequestInit): Promise<Response> {
   }
   return json(404, { erro: { codigo: 'NAO_ENCONTRADO', mensagem: 'x' } });
 }
+
+/** Impressora térmica USB falsa (WebUSB): guarda o que o totem mandou imprimir. */
+function impressoraUsbFalsa() {
+  const enviados: Uint8Array[] = [];
+  const controle = { falhar: false, autorizada: false };
+  const dispositivo = {
+    productName: 'Elgin i9',
+    opened: false,
+    configuration: {
+      interfaces: [
+        {
+          interfaceNumber: 0,
+          claimed: false,
+          alternate: {
+            interfaceClass: 7,
+            endpoints: [
+              { endpointNumber: 1, direction: 'in', type: 'bulk' },
+              { endpointNumber: 2, direction: 'out', type: 'bulk' },
+            ],
+          },
+        },
+      ],
+    },
+    async open() {
+      dispositivo.opened = true;
+    },
+    async selectConfiguration() {},
+    async claimInterface() {
+      dispositivo.configuration.interfaces[0].claimed = true;
+    },
+    async transferOut(endpoint: number, dados: Uint8Array) {
+      if (controle.falhar) throw new Error('sem papel');
+      if (endpoint !== 2) throw new Error('endpoint errado');
+      enviados.push(dados);
+      return {};
+    },
+  };
+  return {
+    api: {
+      getDevices: async () => (controle.autorizada ? [dispositivo] : []),
+      requestDevice: async () => {
+        controle.autorizada = true;
+        return dispositivo;
+      },
+    },
+    enviados,
+    controle,
+    autorizar: () => (controle.autorizada = true),
+    texto: () => enviados.map((b) => String.fromCharCode(...b)).join(''),
+  };
+}
+let usbFalso: ReturnType<typeof impressoraUsbFalsa>;
 
 // ── Apoio ──────────────────────────────────────────────
 let raiz: HTMLElement;
@@ -157,7 +209,9 @@ async function comprar() {
 
 beforeEach(() => {
   window.scrollTo = jest.fn();
-  estado = { chamadas: [], compras: 0, foraDoAr: false, falharPedido: false, imprimir: false };
+  estado = { chamadas: [], compras: 0, foraDoAr: false, falharPedido: false, impressao: null };
+  usbFalso = impressoraUsbFalsa();
+  Object.defineProperty(navigator, 'usb', { value: usbFalso.api, configurable: true });
   window.print = jest.fn();
 });
 afterEach(() => {
@@ -212,8 +266,8 @@ describe('totem de autoatendimento', () => {
     expect(estado.chamadas.some((c) => c.caminho === '/v1/catalogo/tok2/abrir')).toBe(true);
   });
 
-  it('com a impressão ligada, imprime o comprovante (não fiscal) com o número do pedido; dá para imprimir de novo', async () => {
-    estado.imprimir = true;
+  it('impressão pela impressora padrão (navegador): a página do comprovante sai sozinha ao finalizar; dá para imprimir de novo', async () => {
+    estado.impressao = { modo: 'navegador', papelMm: 80 };
     await montar();
     await comprar();
     digitar('#f-nome', 'Joana');
@@ -233,6 +287,67 @@ describe('totem de autoatendimento', () => {
     expect(texto).toContain('Não é documento fiscal.');
     await clicar(botao('Imprimir o comprovante de novo'));
     expect(window.print).toHaveBeenCalledTimes(2);
+  });
+
+  it('impressora USB direta: o comprovante sai sozinho ao finalizar, em ESC/POS, sem janela de impressão', async () => {
+    estado.impressao = { modo: 'usb', papelMm: 58 };
+    usbFalso.autorizar();
+    await montar();
+    await ate(() => tem('Impressora USB: Elgin i9'));
+    await comprar();
+    digitar('#f-nome', 'Joana');
+    await clicar(botao('PIX'));
+    await clicar(botao('Enviar pedido'));
+    await ate(() => usbFalso.enviados.length === 1);
+    const bytes = [...usbFalso.enviados[0]];
+    expect(bytes.slice(0, 2)).toEqual([0x1b, 0x40]); // reinicia a impressora
+    expect(bytes.slice(-4)).toEqual([0x1d, 0x56, 0x42, 0x00]); // corta o papel
+    const texto = usbFalso.texto();
+    for (const trecho of ['Farmacia Boa Saude', 'PEDIDO', 'No 901', 'Joana', '2x Dipirona 500 mg', 'R$ 25,00', 'Pagamento no caixa: PIX', 'Nao e documento fiscal.']) {
+      expect(texto).toContain(trecho);
+    }
+    // Papel de 58 mm: nenhuma linha passa de 32 colunas.
+    const impressas = texto.replace(/\x1b[@]|\x1b[aEd][\s\S]|\x1d![\s\S]|\x1dVB\x00/g, '').split('\n');
+    expect(Math.max(...impressas.map((l) => l.length))).toBeLessThanOrEqual(32);
+    expect(window.print).not.toHaveBeenCalled();
+    expect(raiz.querySelector('.comprovante')).toBeNull();
+    expect(tem('Pegue o comprovante, vá ao caixa')).toBe(true);
+  });
+
+  it('impressora USB sem papel ou desligada: avisa para anotar o número e deixa tentar de novo', async () => {
+    estado.impressao = { modo: 'usb', papelMm: 80 };
+    usbFalso.autorizar();
+    usbFalso.controle.falhar = true;
+    await montar();
+    await comprar();
+    digitar('#f-nome', 'Joana');
+    await clicar(botao('Cartão'));
+    await clicar(botao('Enviar pedido'));
+    await ate(() => tem('Não conseguimos imprimir o comprovante.'));
+    expect(tem('Anote o número do pedido (nº 901) ou chame um atendente.')).toBe(true);
+    expect(tem('Vá ao caixa, informe o número')).toBe(true);
+    usbFalso.controle.falhar = false;
+    await clicar(botao('Tentar imprimir de novo'));
+    await ate(() => usbFalso.enviados.length === 1);
+    expect(tem('Não conseguimos imprimir')).toBe(false);
+  });
+
+  it('tela inicial: autoriza a impressora direta uma vez (sem começar compra) e imprime um teste', async () => {
+    estado.impressao = { modo: 'usb', papelMm: 80 };
+    await montar();
+    await ate(() => tem('Impressora USB não configurada: o comprovante não vai sair.'));
+    await clicar(botao('Configurar impressora'));
+    await ate(() => tem('Impressora USB: Elgin i9'));
+    expect(chamadas('/sessao')).toHaveLength(0); // o toque na configuração não começou uma compra
+    await clicar(botao('Imprimir teste'));
+    await ate(() => tem('Teste enviado à impressora.'));
+    expect(usbFalso.texto()).toContain('No TESTE');
+  });
+
+  it('impressão direta num navegador sem suporte: avisa na tela inicial', async () => {
+    estado.impressao = { modo: 'bluetooth', papelMm: 58 };
+    await montar();
+    await ate(() => tem('Este navegador não imprime por Bluetooth.'));
   });
 
   it('sem a impressão ligada, não imprime nem mostra o comprovante', async () => {

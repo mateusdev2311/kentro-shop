@@ -169,13 +169,20 @@ export interface Abertura {
   retirada: { habilitada: boolean; lojas: LojaRetirada[] };
   frete: RegraFrete;
   /** Compra no totem da loja física: retirada nesta loja, pagamento no caixa. Ausente = link do atendimento. */
-  totem?: { nome: string; loja: LojaRetirada | null; disponivel: boolean; /** Imprime o comprovante ao finalizar. */ imprimir?: boolean };
+  totem?: { nome: string; loja: LojaRetirada | null; disponivel: boolean; /** Imprime o comprovante ao finalizar (null = não). */ impressao?: ImpressaoTotem | null };
+}
+
+/** Como o totem imprime o comprovante: pela página do navegador ou direto na térmica (ESC/POS). */
+export interface ImpressaoTotem {
+  modo: 'navegador' | 'usb' | 'serial' | 'bluetooth';
+  papelMm: number;
 }
 
 /** Tela inicial do totem (antes de começar a compra). */
 export interface TotemPublico {
   nome: string;
   tema: { nome: string; corPrimaria: string; corTopo?: string; logoUrl?: string };
+  impressao?: ImpressaoTotem | null;
 }
 
 export interface CotacaoFrete {

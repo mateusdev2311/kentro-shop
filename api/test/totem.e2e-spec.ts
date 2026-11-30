@@ -234,16 +234,24 @@ describe('totem de autoatendimento', () => {
     expect(pedidos).toEqual([]);
   });
 
-  it('o admin liga a impressão do comprovante e o cancelamento do não pago; a tela do totem sabe se imprime', async () => {
+  it('o admin escolhe a impressora (modo e papel) e o cancelamento do não pago; a tela do totem sabe como imprimir', async () => {
     const codigo = await lojaPronta();
     const { totens } = (await admin('get', '')).body;
-    expect(totens[0]).toMatchObject({ imprimirComprovante: false, cancelarSemPagamentoHoras: 0 });
+    expect(totens[0]).toMatchObject({ impressora: 'nenhuma', papelMm: 80, cancelarSemPagamentoHoras: 0 });
+    expect((await http().get(`/v1/totem/${codigo}`)).body.impressao).toBeNull();
     expect((await admin('patch', `/${totens[0].id}`).send({ cancelarSemPagamentoHoras: 3 })).body.erro.mensagem).toContain('Escolha em quantas horas cancelar o pedido não pago.');
-    const r = await admin('patch', `/${totens[0].id}`).send({ imprimirComprovante: true, cancelarSemPagamentoHoras: 4 });
-    expect(r.body).toMatchObject({ imprimirComprovante: true, cancelarSemPagamentoHoras: 4 });
+    expect((await admin('patch', `/${totens[0].id}`).send({ impressora: 'laser' })).body.erro.mensagem).toContain('Escolha como o totem imprime o comprovante.');
+    expect((await admin('patch', `/${totens[0].id}`).send({ papelMm: 76 })).body.erro.mensagem).toContain('O papel da impressora térmica tem 58 ou 80 mm.');
+
+    const r = await admin('patch', `/${totens[0].id}`).send({ impressora: 'usb', papelMm: 58, cancelarSemPagamentoHoras: 4 });
+    expect(r.body).toMatchObject({ impressora: 'usb', papelMm: 58, cancelarSemPagamentoHoras: 4 });
+    // A tela inicial pede a autorização da impressora direta; a compra sabe como imprimir ao finalizar.
+    expect((await http().get(`/v1/totem/${codigo}`)).body.impressao).toEqual({ modo: 'usb', papelMm: 58 });
     const { token } = (await iniciar(codigo)).body;
-    expect((await http().get(`/v1/catalogo/${token}/abrir`).set('X-Forwarded-For', ip())).body.totem).toMatchObject({ imprimir: true });
-    expect((await admin('patch', `/${totens[0].id}`).send({ cancelarSemPagamentoHoras: 0 })).body.cancelarSemPagamentoHoras).toBe(0);
+    expect((await http().get(`/v1/catalogo/${token}/abrir`).set('X-Forwarded-For', ip())).body.totem.impressao).toEqual({ modo: 'usb', papelMm: 58 });
+
+    await admin('patch', `/${totens[0].id}`).send({ impressora: 'nenhuma', cancelarSemPagamentoHoras: 0 });
+    expect((await http().get(`/v1/catalogo/${token}/abrir`).set('X-Forwarded-For', ip())).body.totem.impressao).toBeNull();
   });
 
   it('acompanhamento: lê se foi pago no caixa e cancela o pedido do totem não pago depois do prazo', async () => {

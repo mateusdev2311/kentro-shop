@@ -7,7 +7,7 @@ import { PrismaService } from '../comum/prisma.service';
 import { ConfigLojaService, LojaRetirada } from '../config-loja/config-loja.service';
 import { IntegracoesService } from '../integracoes/integracoes.service';
 import { SessoesService, totemIndisponivel } from '../sessoes/sessoes.service';
-import { AtualizarTotemDto, CriarTotemDto } from './dto';
+import { AtualizarTotemDto, CriarTotemDto, ImpressaoTotem, impressaoDo, ModoImpressao } from './dto';
 
 // Totem de autoatendimento na loja física: um link fixo e público por aparelho. Cada compra vira uma sessão
 // própria; o pedido entra direto no sistema da loja (sem atendente) e o cliente paga no caixa.
@@ -26,7 +26,9 @@ export interface TotemAdmin {
   /** A loja de retirada (null = foi apagada da configuração: o totem não vende até escolher outra). */
   loja: LojaRetirada | null;
   ativo: boolean;
-  imprimirComprovante: boolean;
+  /** Como imprime o comprovante ao finalizar (nenhuma, navegador, usb, serial ou bluetooth). */
+  impressora: ModoImpressao;
+  papelMm: number;
   /** Horas sem pagamento até cancelar no ERP; 0 = não cancela. */
   cancelarSemPagamentoHoras: number;
   criadoEm: string;
@@ -84,7 +86,8 @@ export class TotensService {
         ...(dto.nome !== undefined ? { nome: this.nomeValido(dto.nome) } : {}),
         ...(dto.lojaRetiradaId !== undefined ? { lojaRetiradaId: dto.lojaRetiradaId } : {}),
         ...(dto.ativo !== undefined ? { ativo: dto.ativo } : {}),
-        ...(dto.imprimirComprovante !== undefined ? { imprimirComprovante: dto.imprimirComprovante } : {}),
+        ...(dto.impressora !== undefined ? { impressora: dto.impressora } : {}),
+        ...(dto.papelMm !== undefined ? { papelMm: dto.papelMm } : {}),
         ...(dto.cancelarSemPagamentoHoras !== undefined ? { cancelarSemPagamentoHoras: dto.cancelarSemPagamentoHoras || null } : {}),
       },
     });
@@ -105,10 +108,15 @@ export class TotensService {
   }
 
   /** Tela inicial do totem (pública): o nome do aparelho e a aparência da loja. */
-  async publico(codigo: string): Promise<{ nome: string; tema: { nome: string; corPrimaria: string; corTopo?: string; logoUrl?: string } }> {
+  async publico(codigo: string): Promise<{
+    nome: string;
+    tema: { nome: string; corPrimaria: string; corTopo?: string; logoUrl?: string };
+    impressao: ImpressaoTotem | null;
+  }> {
     const totem = await this.prontoParaVender(codigo);
     const { tema } = await this.configLoja.obter(totem.lojaId);
-    return { nome: totem.nome, tema: { nome: tema.nome, corPrimaria: tema.corPrimaria, corTopo: tema.corTopo, logoUrl: tema.logoUrl } };
+    // A tela inicial usa a impressão para pedir a autorização da impressora direta (USB, serial, Bluetooth) uma vez.
+    return { nome: totem.nome, tema: { nome: tema.nome, corPrimaria: tema.corPrimaria, corTopo: tema.corTopo, logoUrl: tema.logoUrl }, impressao: impressaoDo(totem) };
   }
 
   /**
@@ -169,7 +177,8 @@ export class TotensService {
       lojaRetiradaId: t.lojaRetiradaId,
       loja: lojas.find((l) => l.id === t.lojaRetiradaId) ?? null,
       ativo: t.ativo,
-      imprimirComprovante: t.imprimirComprovante,
+      impressora: t.impressora as ModoImpressao,
+      papelMm: t.papelMm,
       cancelarSemPagamentoHoras: t.cancelarSemPagamentoHoras ?? 0,
       criadoEm: t.criadoEm.toISOString(),
     };

@@ -4,7 +4,10 @@ import { ehErroDaApi } from './api';
 import { App } from './app';
 import type { EnderecoCep } from './cep';
 import { iniciais } from './formato';
-import type { TotemPublico } from './tipos';
+import { dataHora } from './impressao/comprovante';
+import { ErroImpressora, impressoraDireta, NOMES_MODO, type ModoDireto } from './impressao/drivers';
+import { comprovanteEscPos } from './impressao/escpos';
+import type { ImpressaoTotem, TotemPublico } from './tipos';
 
 // Totem de autoatendimento na loja física (/totem/:codigo). A tela inicial fica esperando o cliente; cada
 // "começar" abre uma compra nova (sessão própria, carrinho vazio) e, no fim ou depois de um tempo parado, a tela
@@ -184,6 +187,89 @@ export function Totem({ apiTotem, criarApiDaCompra, buscarCep, esperas = ESPERAS
       <button type="button" class="botao primario totem-comecar" disabled={iniciando}>
         {iniciando ? 'Abrindo…' : 'Toque para começar'}
       </button>
+      {info.impressao && <ConfigurarImpressora impressao={info.impressao} nomeDaLoja={info.tema.nome} nomeDoTotem={info.nome} />}
     </main>
+  );
+}
+
+/**
+ * Impressora direta (USB, serial, Bluetooth): o navegador só deixa usar depois de alguém escolher a impressora com um
+ * toque na tela, uma vez. Feito isso, o comprovante sai sozinho a cada pedido. No modo navegador não há o que
+ * configurar aqui (a impressora é a padrão do sistema).
+ */
+function ConfigurarImpressora({ impressao, nomeDaLoja, nomeDoTotem }: { impressao: ImpressaoTotem; nomeDaLoja: string; nomeDoTotem: string }) {
+  const impressora = impressoraDireta(impressao.modo);
+  const [nome, setNome] = useState<string | null | undefined>(undefined);
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    if (!impressora?.suportado()) return;
+    impressora
+      .conectada()
+      .then(setNome)
+      .catch(() => setNome(null));
+  }, []);
+  if (!impressora) return null;
+
+  // Os toques aqui não começam a compra (a tela inicial inteira é o botão "começar").
+  const parar = (e: Event) => e.stopPropagation();
+  const modo = NOMES_MODO[impressao.modo as ModoDireto];
+
+  if (!impressora.suportado()) {
+    return (
+      <div class="totem-impressora erro" onClick={parar}>
+        Este navegador não imprime por {modo}. Abra o totem no Google Chrome ou mude a impressão do totem no Kentro Shop.
+      </div>
+    );
+  }
+
+  async function configurar() {
+    setAviso('');
+    try {
+      setNome(await impressora!.conectar());
+    } catch (e) {
+      setAviso(e instanceof ErroImpressora ? e.message : 'Nenhuma impressora escolhida.');
+    }
+  }
+
+  async function testar() {
+    setAviso('');
+    try {
+      const teste = {
+        loja: nomeDaLoja,
+        totem: nomeDoTotem,
+        emitidoEm: dataHora(),
+        numero: 'TESTE',
+        cliente: 'Impressão de teste',
+        itens: [{ descricao: '1x Produto de teste', valor: 0 }],
+        total: 0,
+        pagamento: '',
+        retirada: '',
+      };
+      await impressora!.enviar(comprovanteEscPos(teste, impressao.papelMm));
+      setAviso('Teste enviado à impressora.');
+    } catch (e) {
+      setAviso(e instanceof ErroImpressora ? e.message : 'A impressora não respondeu. Confira se está ligada, com papel e conectada.');
+    }
+  }
+
+  return (
+    <div class={`totem-impressora${nome ? '' : ' erro'}`} onClick={parar}>
+      {nome === undefined ? (
+        <span>Procurando a impressora…</span>
+      ) : nome ? (
+        <span>Impressora {modo}: {nome}</span>
+      ) : (
+        <span>Impressora {modo} não configurada: o comprovante não vai sair.</span>
+      )}
+      <button type="button" class="botao" onClick={() => void configurar()}>
+        {nome ? 'Trocar impressora' : 'Configurar impressora'}
+      </button>
+      {nome && (
+        <button type="button" class="botao" onClick={() => void testar()}>
+          Imprimir teste
+        </button>
+      )}
+      {aviso && <small role="status">{aviso}</small>}
+    </div>
   );
 }

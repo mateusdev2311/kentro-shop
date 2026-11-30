@@ -5,6 +5,7 @@ import { ConfigApp, CONFIG_APP } from '../comum/config';
 import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
 import { ConfigLojaService, LojaRetirada } from '../config-loja/config-loja.service';
+import { ImpressaoTotem, impressaoDo } from '../totens/dto';
 import { calcularTotais, resumoDoPedido } from './calculo';
 import { Checkout, Cliente, EnderecoContato, EventoPublico, FiltroLink, ItemPublico, PedidoNaLoja, SessaoCompleta, SessaoPublica, StatusSessao, Totais } from './tipos';
 
@@ -30,8 +31,8 @@ export interface TotemDaSessao {
   loja: LojaRetirada | null;
   /** Ativo e com a loja de retirada: dá para finalizar. */
   disponivel: boolean;
-  /** Imprime o comprovante com o número do pedido ao finalizar. */
-  imprimir: boolean;
+  /** Como imprime o comprovante ao finalizar (null = não imprime). */
+  impressao: ImpressaoTotem | null;
 }
 
 export type Autor = EventoPublico['autor'];
@@ -192,10 +193,10 @@ export class SessoesService {
   async totemDaSessao(sessao: Pick<SessaoBanco, 'origem' | 'totemId'>): Promise<TotemDaSessao | null> {
     if (sessao.origem !== 'totem') return null;
     const totem = sessao.totemId ? await this.prisma.totem.findUnique({ where: { id: sessao.totemId } }) : null;
-    if (!totem) return { nome: '', loja: null, disponivel: false, imprimir: false };
+    if (!totem) return { nome: '', loja: null, disponivel: false, impressao: null };
     const { lojasRetirada } = await this.configLoja.obter(totem.lojaId);
     const loja = lojasRetirada.find((l) => l.id === totem.lojaRetiradaId) ?? null;
-    return { nome: totem.nome, loja, disponivel: totem.ativo && !!loja, imprimir: totem.imprimirComprovante };
+    return { nome: totem.nome, loja, disponivel: totem.ativo && !!loja, impressao: impressaoDo(totem) };
   }
 
   /** A tela do totem voltou ao início (tempo parado ou "cancelar"): a compra aberta deixa de valer. */

@@ -565,15 +565,24 @@ describe('abas de configuração do Admin', () => {
       prazo.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
       await t.esperar(5);
       expect(t.texto('resultado-totens')).toBe('Pedido do totem que não passar pelo caixa em 4 h será cancelado no sistema da loja.');
-      const impressao = t.document.querySelector('[data-totem="t1"] input[type=checkbox]') as HTMLInputElement;
-      impressao.checked = true;
-      impressao.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
+      const impressora = t.document.querySelector('[data-totem="t1"] [data-totem-impressora]') as HTMLSelectElement;
+      expect([...impressora.options].map((o) => o.value)).toEqual(['nenhuma', 'navegador', 'usb', 'serial', 'bluetooth']);
+      expect(impressora.value).toBe('nenhuma');
+      expect((t.document.querySelector('[data-totem="t1"] [data-totem-papel]') as HTMLSelectElement).hidden).toBe(true);
+      impressora.value = 'usb';
+      impressora.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
+      await t.esperar(5);
+      expect(t.texto('resultado-totens')).toBe('O totem vai imprimir direto na impressora. Abra o totem no aparelho e toque em "Configurar impressora" uma vez.');
+      const papel = t.document.querySelector('[data-totem="t1"] [data-totem-papel]') as HTMLSelectElement;
+      papel.value = '58';
+      papel.dispatchEvent(new t.document.defaultView!.Event('change', { bubbles: true }));
       await t.esperar(5);
       expect(chamadasDe('PATCH', '/v1/loja/totens/t1').map((c) => JSON.parse(c.body!))).toEqual([
         { ativo: false },
         { lojaRetiradaId: 'sul' },
         { cancelarSemPagamentoHoras: 4 },
-        { imprimirComprovante: true },
+        { impressora: 'usb' },
+        { papelMm: 58 },
       ]);
       botoes().find((b) => b.textContent === 'Remover')!.click();
       await t.esperar(5);
