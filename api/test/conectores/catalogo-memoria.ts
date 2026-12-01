@@ -46,5 +46,6 @@ export function copiaEmMemoria(itens: ProdutoSincronizado[], grupos: Categoria[]
       return { itens, pagina: filtro.pagina, porPagina: filtro.porPagina, total: achados.length, temMais: pular + itens.length < achados.length };
     },
     produto: async (id) => produtos.find((p) => p.id === id) ?? produtos.find((p) => p.sku === id) ?? null,
+    produtosComSku: async (skus) => produtos.filter((p) => skus.includes(p.sku) || p.variacoes.some((v) => skus.includes(v.sku))),
   };
 }

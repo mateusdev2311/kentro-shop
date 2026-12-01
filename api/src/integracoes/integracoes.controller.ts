@@ -19,12 +19,13 @@ export class IntegracoesController {
   conectores() {
     return this.registro
       .listar()
-      .map(({ id, nome, capacidades, camposDeCredencial, sincronizacao, fotosFtp, pagamentoNaEntrega }) => ({
+      .map(({ id, nome, capacidades, camposDeCredencial, sincronizacao, atualizacao, fotosFtp, pagamentoNaEntrega }) => ({
         id,
         nome,
         capacidades,
         camposDeCredencial,
         ...(sincronizacao ? { sincronizacao } : {}),
+        ...(atualizacao ? { atualizacao } : {}),
         ...(fotosFtp ? { fotosFtp } : {}),
         ...(pagamentoNaEntrega ? { pagamentoNaEntrega } : {}),
       }));

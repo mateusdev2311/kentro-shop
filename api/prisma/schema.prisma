@@ -76,6 +76,9 @@ model CatalogoKentro {
   /// Falha da última sincronização feita pela API (a cópia anterior continua valendo). null = deu certo.
   ultimoErro      String?   @map("ultimo_erro")
   ultimoErroEm    DateTime? @map("ultimo_erro_em")
+  /// Atualização parcial (conectores com atualizacao): última que deu certo e a última que falhou.
+  alteracoesEm     DateTime? @map("alteracoes_em")
+  alteracoesErroEm DateTime? @map("alteracoes_erro_em")
   /// Fotos vindas do FTP da loja (conectores com fotosFtp): última leitura completa e a última falha.
   fotosSincronizadasEm DateTime? @map("fotos_sincronizadas_em")
   fotosErro            String?   @map("fotos_erro")

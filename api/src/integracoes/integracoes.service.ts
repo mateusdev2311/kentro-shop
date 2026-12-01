@@ -225,6 +225,7 @@ export class IntegracoesService {
         lojaId,
         plataforma: conector.id,
         ritmo: conector.ritmo,
+        ...(conector.timeoutMs ? { timeoutMs: conector.timeoutMs } : {}),
         verificarDestino: (url) => verificarDestino(url),
         registrar,
       }),

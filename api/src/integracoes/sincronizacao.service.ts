@@ -16,6 +16,8 @@ export interface OpcoesSincronizacao {
 
 /** De quanto em quanto tempo a rodada procura cópias vencidas. Cada conector diz a validade da sua. */
 const VERIFICAR_A_CADA_MS = 60_000;
+/** A atualização parcial pede as alterações desde um pouco antes da última leitura. */
+const MARGEM_ALTERACOES_MS = 5 * 60_000;
 
 /**
  * Cópia do catálogo lida pela própria API, para conectores com `sincronizacao` (ex.: banco de dados do ERP).
@@ -68,6 +70,30 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnApplicati
   }
 
   /**
+   * Atualização parcial (conectores com atualizacao): pede à fonte só o que mudou desde a última leitura que deu
+   * certo e troca esses produtos na cópia. Sem cópia completa ainda, não faz nada.
+   */
+  async atualizar(lojaId: string): Promise<{ atualizados: number } | null> {
+    const { conector, ctx } = await this.integracoes.contexto(lojaId);
+    if (!conector.atualizacao || !conector.lerAlteracoes) return null;
+    const lote = await this.copia.travar(lojaId);
+    try {
+      const c = await this.prisma.catalogoKentro.findUnique({ where: { lojaId }, select: { sincronizadoEm: true, alteracoesEm: true } });
+      const base = Math.max(c?.sincronizadoEm?.getTime() ?? 0, c?.alteracoesEm?.getTime() ?? 0);
+      if (!base) {
+        await this.copia.alteracoesFalharam(lojaId, lote);
+        return null;
+      }
+      // Um pouco antes da última leitura: o relógio do ERP pode estar atrás do nosso, e repetir um produto não faz mal.
+      const alterados = await conector.lerAlteracoes(ctx, new Date(base - MARGEM_ALTERACOES_MS));
+      return await this.copia.atualizar(lojaId, lote, alterados);
+    } catch (e) {
+      await this.copia.alteracoesFalharam(lojaId, lote);
+      throw traduzirErroConector(e);
+    }
+  }
+
+  /**
    * Renova as cópias vencidas e, depois, as fotos vencidas. Depois de uma falha, espera o mesmo intervalo
    * antes de tentar de novo.
    */
@@ -81,7 +107,13 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnApplicati
         select: {
           lojaId: true,
           plataforma: true,
-          loja: { select: { catalogoKentro: { select: { sincronizadoEm: true, ultimoErroEm: true, fotosSincronizadasEm: true, fotosErroEm: true } } } },
+          loja: {
+            select: {
+              catalogoKentro: {
+                select: { sincronizadoEm: true, ultimoErroEm: true, alteracoesEm: true, alteracoesErroEm: true, fotosSincronizadasEm: true, fotosErroEm: true },
+              },
+            },
+          },
         },
       });
       const vencida = (minutos: number, ...datas: (Date | null | undefined)[]) => agora - Math.max(0, ...datas.map((d) => d?.getTime() ?? 0)) >= minutos * 60_000;
@@ -93,6 +125,13 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnApplicati
             await this.sincronizar(lojaId, { automatica: true });
           } catch (e) {
             this.logger.warn(`Loja ${lojaId}: ${traduzirErroConector(e).mensagem}`);
+          }
+        } else if (conector.atualizacao && c?.sincronizadoEm && vencida(conector.atualizacao.minutos, c.sincronizadoEm, c.alteracoesEm, c.alteracoesErroEm)) {
+          try {
+            await this.atualizar(lojaId);
+          } catch (e) {
+            const erro = traduzirErroConector(e);
+            if (erro.codigo !== 'SINCRONIZANDO') this.logger.warn(`Loja ${lojaId}, alterações: ${erro.mensagem}`);
           }
         }
         if (conector.fotosFtp && vencida(conector.fotosFtp.minutos, c?.fotosSincronizadasEm, c?.fotosErroEm)) {

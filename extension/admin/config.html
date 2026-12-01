@@ -488,7 +488,7 @@
       <div id="bloco-banco" class="sincronizar" hidden>
         <span class="bolha"><svg class="ic"><use href="#i-sincronizar"/></svg></span>
         <div>
-          <strong>Produtos do banco de dados</strong>
+          <strong>Produtos do ERP</strong>
           <p id="banco-estado" class="muted">Ainda não sincronizado.</p>
           <span class="ajuda" id="banco-ajuda"></span>
         </div>
@@ -1440,7 +1440,7 @@
       botao.disabled = false;
       if (!ok) return;
       if (integracaoBancoSalva()) {
-        mostrarResultado('Integração salva. Lendo os produtos do banco de dados…');
+        mostrarResultado('Integração salva. Lendo os produtos do ERP…');
         return sincronizarBanco();
       }
       if (!integracaoKentroSalva()) { mostrarResultado('Integração salva. Agora clique em Testar conexão.'); return; }
@@ -1654,6 +1654,14 @@
 
   var versaoEstadoBanco = 0;
   function mostrarAjudaBanco(conector) {
+    if (conector.atualizacao) {
+      // Fonte que cobra por chamada (ex.: DS Connect): cópia completa espaçada e só o estoque entre uma e outra.
+      var horas = Math.round(conector.sincronizacao.minutos / 60);
+      $('banco-ajuda').textContent = 'O Kentro Shop lê os produtos pela API do ERP e guarda uma cópia: produtos, preços e fotos a cada ' +
+        (horas >= 24 ? (horas === 24 ? 'dia' : Math.round(horas / 24) + ' dias') : horas + ' horas') + ', e o estoque a cada ' + conector.atualizacao.minutos +
+        ' minutos (só o que movimentou, para gastar poucos créditos da API). Só entram produtos ativos, com preço e estoque na loja; as grades (cor e tamanho) viram variações. Use "Sincronizar agora" depois de mudar preços no ERP.';
+      return;
+    }
     $('banco-ajuda').textContent = 'O Kentro Shop lê os produtos direto do banco do ERP e guarda uma cópia, atualizada sozinha a cada ' + conector.sincronizacao.minutos +
       ' minutos. Só entram produtos ativos, com estoque e preço. Antibióticos e canetas como Ozempic e Mounjaro aparecem com o aviso de que a receita é retida na entrega; psicotrópicos ficam de fora (a venda a distância é proibida).';
   }
@@ -1661,7 +1669,7 @@
   function mostrarEstadoBanco(conector) {
     mostrarAjudaBanco(conector);
     if (!integracaoBancoSalva()) {
-      $('banco-estado').textContent = 'Salve a integração para buscar os produtos do banco de dados.';
+      $('banco-estado').textContent = 'Salve a integração para buscar os produtos do ERP.';
       return Promise.resolve(null);
     }
     var versao = versaoEstadoBanco;
@@ -1679,7 +1687,7 @@
     bloco.className = 'sincronizar trabalhando';
     botao.disabled = true;
     versaoEstadoBanco++;
-    $('banco-estado').textContent = 'Lendo os produtos do banco de dados… pode levar alguns segundos.';
+    $('banco-estado').textContent = 'Lendo os produtos do ERP… pode levar alguns segundos.';
     return api('/v1/loja/catalogo-sincronizado/sincronizar', { method: 'POST' }).then(function (e) {
       mostrarResultado('');
       $('banco-estado').textContent = textoEstadoBanco(e);

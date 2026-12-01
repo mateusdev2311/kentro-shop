@@ -66,6 +66,8 @@ export interface CatalogoLocal {
   produtos(filtro: FiltroProdutos): Promise<Pagina<Produto>>;
   /** Pelo id ou pelo SKU. */
   produto(id: string): Promise<Produto | null>;
+  /** Produtos que têm algum destes SKUs (o do produto ou o de uma variação). */
+  produtosComSku?(skus: string[]): Promise<Produto[]>;
 }
 
 export interface CtxConector {
@@ -122,6 +124,13 @@ export interface Conector {
    */
   readonly sincronizacao?: { minutos: number };
   /**
+   * Com sincronizacao: entre uma cópia completa e outra, a API pede só o que mudou (lerAlteracoes) a cada `minutos`.
+   * Para fontes que cobram por chamada (ex.: DS Connect), em que copiar tudo a cada poucos minutos sairia caro.
+   */
+  readonly atualizacao?: { minutos: number };
+  /** Tempo máximo de cada chamada HTTP (padrão: 8 s). */
+  readonly timeoutMs?: number;
+  /**
    * Fotos num FTP da loja (campos ftp_* entre as credenciais), ligadas ao produto pelo nome do arquivo:
    * EAN ou "cod_" + código interno. Só para conectores com sincronizacao (as fotos vão na cópia).
    */
@@ -154,6 +163,11 @@ export interface Conector {
   obterProduto(ctx: CtxConector, produtoId: string): Promise<Produto | null>;
   /** Com sincronizacao: o catálogo inteiro, direto da fonte, para trocar a cópia. */
   lerCatalogoCompleto?(ctx: CtxConector): Promise<CatalogoSincronizado>;
+  /**
+   * Com atualizacao: os produtos da cópia que mudaram desde `desde`, já completos (substituem os da cópia pelo id).
+   * Produto que não está na cópia fica para a próxima cópia completa.
+   */
+  lerAlteracoes?(ctx: CtxConector, desde: Date): Promise<ProdutoSincronizado[]>;
   /** Vários produtos numa chamada (conferência do carrinho). Inexistente ou fora de venda: fica de fora do mapa. */
   obterProdutos?(ctx: CtxConector, ids: string[]): Promise<Map<string, Produto>>;
   /** Depois da autorização (OAuth): ex. registrar os webhooks. Falha aqui não desfaz a conexão. */

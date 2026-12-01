@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
 import { produtoDoSdk } from '../conectores/kentro/kentro.conector';
-import { CatalogoLocal, CatalogoSincronizado } from '../conectores/nucleo/conector';
+import { CatalogoLocal, CatalogoSincronizado, ProdutoSincronizado } from '../conectores/nucleo/conector';
 import { Categoria, Produto } from '../contratos/modelo';
 import { Papel } from '../lojas/lojas.service';
 import { LoteCatalogoKentroDto } from './dto';
@@ -21,6 +21,8 @@ export const paraBusca = (s: string): string =>
 
 /** Linhas por INSERT na troca da cópia (o Postgres aceita até 65535 parâmetros por comando). */
 const LINHAS_POR_INSERT = 1000;
+/** SKUs por consulta na busca por variação (cada um vira uma condição no JSON). */
+const SKUS_POR_CONSULTA = 200;
 
 export interface EstadoCatalogoKentro {
   sincronizadoEm: Date | null;
@@ -84,6 +86,22 @@ export class CatalogoKentroService {
           (await prisma.produtoKentro.findUnique({ where: { lojaId_id: { lojaId, id } }, select: { dados: true } })) ??
           (await prisma.produtoKentro.findFirst({ where: { lojaId, sku: id }, select: { dados: true } }));
         return linha ? (linha.dados as unknown as Produto) : null;
+      },
+      async produtosComSku(skus) {
+        const unicos = [...new Set(skus.map((s) => s.trim()).filter(Boolean))];
+        const achados = new Map<string, Produto>();
+        for (let i = 0; i < unicos.length; i += SKUS_POR_CONSULTA) {
+          const parte = unicos.slice(i, i + SKUS_POR_CONSULTA);
+          const linhas = await prisma.produtoKentro.findMany({
+            where: {
+              lojaId,
+              OR: [{ sku: { in: parte } }, ...parte.map((sku) => ({ dados: { path: ['variacoes'], array_contains: [{ sku }] } }))],
+            },
+            select: { id: true, dados: true },
+          });
+          for (const l of linhas) achados.set(l.id, l.dados as unknown as Produto);
+        }
+        return [...achados.values()];
       },
     };
   }
@@ -178,6 +196,46 @@ export class CatalogoKentroService {
       { maxWait: 10_000, timeout: 60_000 },
     );
     return { total: produtos.length, sincronizadoEm: agora };
+  }
+
+  /**
+   * Atualização parcial (conectores com atualizacao): troca só os produtos que vieram, pelo id, sem mexer no resto
+   * da cópia. Produto que não está na cópia é ignorado (entra na próxima cópia completa).
+   */
+  async atualizar(lojaId: string, lote: string, alterados: ProdutoSincronizado[]): Promise<{ atualizados: number }> {
+    const porId = new Map(alterados.map((p) => [p.produto.id, p]));
+    const agora = new Date();
+    let atualizados = 0;
+    await this.prisma.$transaction(
+      async (tx) => {
+        const atual = await tx.catalogoKentro.findUnique({ where: { lojaId } });
+        if (atual?.loteAtual !== lote) throw new ErroApi(409, 'LOTE_ENCERRADO', 'A atualização foi interrompida. Tente de novo.');
+        for (const { produto: p, termos } of porId.values()) {
+          const { count } = await tx.produtoKentro.updateMany({
+            where: { lojaId, id: p.id },
+            data: {
+              nome: p.nome,
+              sku: p.sku,
+              busca: paraBusca(`${p.nome} ${p.sku}${termos ? ` ${termos}` : ''}`),
+              grupos: p.categoriaIds,
+              dados: p as unknown as Prisma.InputJsonValue,
+            },
+          });
+          atualizados += count;
+        }
+        await tx.catalogoKentro.update({ where: { lojaId }, data: { alteracoesEm: agora, loteAtual: null, loteAtividadeEm: null } });
+      },
+      { maxWait: 10_000, timeout: 60_000 },
+    );
+    return { atualizados };
+  }
+
+  /** A atualização parcial falhou: solta a trava e anota quando (a próxima espera o intervalo). A cópia continua. */
+  async alteracoesFalharam(lojaId: string, lote: string): Promise<void> {
+    await this.prisma.catalogoKentro.updateMany({
+      where: { lojaId, loteAtual: lote },
+      data: { loteAtual: null, loteAtividadeEm: null, alteracoesErroEm: new Date() },
+    });
   }
 
   /** A sincronização da API falhou: solta a trava e guarda o motivo. A cópia anterior continua valendo. */
