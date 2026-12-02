@@ -371,6 +371,7 @@
     <symbol id="i-faisca" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
     <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16.5v-5M12 16.5v-9M17 16.5v-7"/></symbol>
     <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
     <symbol id="i-sincronizar" viewBox="0 0 24 24"><path d="M19.5 9A7.5 7.5 0 0 0 6 6.5L4.5 8"/><path d="M4.5 4v4h4"/><path d="M4.5 15A7.5 7.5 0 0 0 18 17.5l1.5-1.5"/><path d="M19.5 20v-4h-4"/></symbol>
   </defs>
 </svg>
@@ -464,6 +465,7 @@
       <button type="button" id="botao-aba-whatsapp" data-aba="whatsapp"><svg class="ic"><use href="#i-plug"/></svg>WhatsApp</button>
       <button type="button" id="botao-aba-automacao" data-aba="automacao"><svg class="ic"><use href="#i-chave"/></svg>URA</button>
       <button type="button" id="botao-aba-totens" data-aba="totens"><svg class="ic"><use href="#i-sacola"/></svg>Totens</button>
+      <button type="button" id="botao-aba-campanhas" data-aba="campanhas"><svg class="ic"><use href="#i-link"/></svg>Campanhas</button>
     </nav>
 
     <section id="aba-integracao" class="cartao">
@@ -902,6 +904,41 @@
         <li><strong>Impressora padrão do aparelho:</strong> qualquer impressora instalada. Sem janela só no Windows, com o Chrome aberto por um atalho com <code>--kiosk --kiosk-printing</code> e a térmica como impressora padrão; no Android aparece a janela de impressão.</li>
       </ul>
       <p class="ajuda">O Kentro Shop confere sozinho, a cada 15 minutos, se o pedido já passou pelo caixa (cupom fiscal emitido). Se escolher um prazo para "cancelar não pago", o pedido do totem que não passar pelo caixa nesse tempo é cancelado no sistema da loja; pedido já pago nunca é cancelado.</p>
+    </section>
+
+    <section id="aba-campanhas" class="cartao" hidden>
+      <div class="cartao-cabeca">
+        <h2>Links de campanha</h2>
+        <p>Escolha produtos do seu catálogo e gere um link para mandar num disparo (ex.: no botão do carrossel de uma campanha). O mesmo link vai para todo mundo: cada pessoa que toca ganha o próprio carrinho, já aberto nesses produtos, e pode ver o resto da loja.</p>
+      </div>
+      <ul id="cmp-lista" class="totens-lista"></ul>
+      <p id="cmp-vazio" class="ajuda" hidden>Nenhum link de campanha criado.</p>
+      <h3 id="cmp-titulo">Novo link</h3>
+      <div class="formulario">
+        <div class="linha-campos">
+          <div><label for="cmp-nome">Nome da campanha</label><input id="cmp-nome" maxlength="60" placeholder="Ex.: Black Friday"></div>
+          <div><label for="cmp-idioma">Idioma das telas do catálogo</label><select id="cmp-idioma"><option value="pt">Português</option><option value="es">Espanhol</option></select></div>
+        </div>
+        <label for="cmp-busca">Adicionar produto</label>
+        <input id="cmp-busca" type="search" maxlength="100" placeholder="Nome ou código do produto" autocomplete="off">
+      </div>
+      <div class="acoes"><button type="button" id="btn-cmp-buscar">Buscar</button></div>
+      <ul id="cmp-resultados" class="vitrine-lista"></ul>
+      <p id="cmp-contagem" class="muted"></p>
+      <ul id="cmp-produtos" class="vitrine-lista"></ul>
+      <p id="cmp-produtos-vazio" class="muted">Nenhum produto escolhido ainda.</p>
+      <p id="resultado-campanhas" class="resultado"></p>
+      <div class="acoes">
+        <button type="button" class="principal" id="btn-salvar-campanha"><svg class="ic"><use href="#i-mais"/></svg><span id="cmp-salvar-texto">Criar link</span></button>
+        <button type="button" id="btn-cancelar-campanha" hidden>Cancelar edição</button>
+      </div>
+      <h3>Como usar no disparo</h3>
+      <ol class="passos">
+        <li><strong>Crie o link</strong><span>Dê um nome (aparece nos relatórios) e escolha até 30 produtos, na ordem em que o cliente vai vê-los.</span></li>
+        <li><strong>Copie o link</strong><span>Cole no botão de cada cartão do carrossel da campanha ou na mensagem do disparo. Um link por cartão, se cada cartão tiver produtos diferentes.</span></li>
+        <li><strong>Acompanhe</strong><span>Aqui aparecem quantas pessoas abriram e quantas finalizaram o pedido. Nos relatórios, os pedidos aparecem como "Campanha: nome".</span></li>
+      </ol>
+      <p class="ajuda">O cliente informa nome e telefone ao finalizar. O pedido segue o caminho de sempre da loja: criado na plataforma ou enviado para o atendimento. O aviso à Kentro (aba IA) chega sem o código do atendimento, porque não há conversa por trás: a automação deve abrir o atendimento pelo telefone do cliente. "Espanhol" traduz as telas do catálogo; os nomes dos produtos continuam como estão cadastrados. Desligar ou remover o link faz ele parar de abrir na hora; os carrinhos já abertos continuam.</p>
     </section>
 
     <section id="aba-ia" class="cartao" hidden>
@@ -1873,7 +1910,7 @@
   }
 
   // ── Abas ────────────────────────────────────────────────────────────────
-  var ABAS = ['relatorios', 'integracao', 'aparencia', 'entrega', 'pedidos', 'catalogo', 'ia', 'whatsapp', 'automacao', 'totens'];
+  var ABAS = ['relatorios', 'integracao', 'aparencia', 'entrega', 'pedidos', 'catalogo', 'ia', 'whatsapp', 'automacao', 'totens', 'campanhas'];
   var configuracoes = null;
 
   function abrirAba(nome) {
@@ -1884,6 +1921,7 @@
     if (nome === 'catalogo') carregarCategoriasOcultas();
     if (nome === 'automacao') lerAutomacao();
     if (nome === 'totens') lerTotens();
+    if (nome === 'campanhas') lerCampanhas();
     if (nome === 'relatorios' && !relatorio) relatorioPorAtalho('30');
     if (nome === 'ia') {
       $('ia-url').textContent = cfg.apiUrl + '/mcp';
@@ -2320,7 +2358,7 @@
   // Os dias são os de Brasília, como na API. O relatório fica guardado para copiar e para a dica do gráfico.
   var relatorio = null;
   var DIA_MS = 86400000;
-  var ORIGENS_TEXTO = { ia: 'Assistente de IA', ura: 'URA da Kentro', totem: 'Totens', atendente: 'Atendentes' };
+  var ORIGENS_TEXTO = { ia: 'Assistente de IA', ura: 'URA da Kentro', totem: 'Totens', campanha: 'Links de campanha', atendente: 'Atendentes' };
 
   function hojeBrasilia() { return new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); }
   function somarDias(dia, n) { return new Date(Date.parse(dia + 'T00:00:00Z') + n * DIA_MS).toISOString().slice(0, 10); }
@@ -2338,6 +2376,7 @@
   }
   function nomeDaOrigem(p) {
     if (p.origem === 'atendente') return p.geradoPor || 'Atendente';
+    if (p.origem === 'campanha') return 'Campanha: ' + (p.geradoPor || 'sem nome');
     return ORIGENS_TEXTO[p.origem];
   }
   function quemFinalizou(p) {
@@ -2782,6 +2821,206 @@
       $('tot-nome').value = '';
       return r;
     }), 'Totem criado. Copie o link e abra no tablet.');
+  });
+
+  // ── Aba Campanhas (links com produtos escolhidos, para disparos) ────────
+  var MAX_CAMPANHA = 30;
+  var campanhaEditando = null; // id do link em edição; null = novo
+  var produtosCampanha = []; // { id, nome, sku, imagem, fora }
+  var resultadosCampanha = [];
+  var buscaCampanha = 0;
+  var leituraCampanha = 0;
+
+  function lerCampanhas() {
+    return api('/v1/loja/links-campanha').then(function (r) {
+      var lista = $('cmp-lista');
+      limpar(lista);
+      $('cmp-vazio').hidden = r.links.length > 0;
+      r.links.forEach(function (l) { lista.appendChild(linhaDaCampanha(l)); });
+    }, function (erro) {
+      $('resultado-campanhas').textContent = mensagemDeErro(erro);
+    });
+  }
+
+  function linhaDaCampanha(l) {
+    var item = el('li', null, l.ativo ? '' : 'desligado');
+    item.setAttribute('data-campanha', l.id);
+    var nome = el('div', null, 'totem-nome');
+    nome.appendChild(el('strong', l.nome));
+    nome.appendChild(el('small', [
+      l.ativo ? 'Ligado' : 'Desligado',
+      l.produtoIds.length + (l.produtoIds.length === 1 ? ' produto' : ' produtos'),
+      l.idioma === 'es' ? 'Espanhol' : 'Português',
+      l.visitas + (l.visitas === 1 ? ' pessoa abriu' : ' pessoas abriram'),
+      l.pedidos + (l.pedidos === 1 ? ' pedido' : ' pedidos')
+    ].join(' · ')));
+    item.appendChild(nome);
+    item.appendChild(el('code', l.url));
+    var acoes = el('div', null, 'totem-acoes');
+    function botao(texto, classe, aoClicar) {
+      var b = el('button', texto, classe);
+      b.type = 'button';
+      b.addEventListener('click', function () { aoClicar(b); });
+      acoes.appendChild(b);
+    }
+    botao('Copiar link', 'suave', function () { copiar(l.url, 'Link copiado.'); });
+    botao('Editar', '', function () { editarCampanha(l); });
+    botao(l.ativo ? 'Desligar' : 'Ligar', '', function (b) {
+      mudarCampanha(b, api('/v1/loja/links-campanha/' + l.id, { method: 'PATCH', body: { ativo: !l.ativo } }), l.ativo ? 'Link desligado: ele para de abrir.' : 'Link ligado.');
+    });
+    botao('Remover', 'perigo', function (b) {
+      confirmarAutomacao('Remover link', 'O link "' + l.nome + '" para de abrir na hora. Os pedidos feitos por ele continuam nos relatórios.', 'Remover').then(function (r) {
+        if (r && r.confirmed) {
+          if (campanhaEditando === l.id) limparFormularioCampanha();
+          mudarCampanha(b, api('/v1/loja/links-campanha/' + l.id, { method: 'DELETE' }), 'Link removido.');
+        }
+      }, function () { /* diálogo fechado */ });
+    });
+    item.appendChild(acoes);
+    return item;
+  }
+
+  function mudarCampanha(controle, pedido, sucesso) {
+    controle.disabled = true;
+    $('resultado-campanhas').textContent = '';
+    return pedido.then(function (r) {
+      $('resultado-campanhas').textContent = sucesso;
+      lerCampanhas();
+      return r;
+    }, function (erro) {
+      $('resultado-campanhas').textContent = mensagemDeErro(erro);
+      throw erro;
+    }).then(function (r) { controle.disabled = false; return r; }, function () { controle.disabled = false; return null; });
+  }
+
+  function limparFormularioCampanha() {
+    campanhaEditando = null;
+    ++leituraCampanha;
+    $('cmp-nome').value = '';
+    $('cmp-idioma').value = 'pt';
+    $('cmp-busca').value = '';
+    produtosCampanha = [];
+    resultadosCampanha = [];
+    $('cmp-titulo').textContent = 'Novo link';
+    $('cmp-salvar-texto').textContent = 'Criar link';
+    $('btn-cancelar-campanha').hidden = true;
+    desenharCampanha();
+  }
+
+  function editarCampanha(l) {
+    var minha = ++leituraCampanha;
+    campanhaEditando = l.id;
+    $('cmp-nome').value = l.nome;
+    $('cmp-idioma').value = l.idioma === 'es' ? 'es' : 'pt';
+    $('cmp-titulo').textContent = 'Editar "' + l.nome + '"';
+    $('cmp-salvar-texto').textContent = 'Salvar alterações';
+    $('btn-cancelar-campanha').hidden = false;
+    $('resultado-campanhas').textContent = 'O link continua o mesmo: quem já recebeu passa a ver os produtos novos.';
+    produtosCampanha = l.produtoIds.map(function (id) { return { id: id }; });
+    resultadosCampanha = [];
+    desenharCampanha();
+    $('cmp-nome').focus();
+    api('/v1/loja/catalogo/produtos-por-id?ids=' + encodeURIComponent(l.produtoIds.join(','))).then(function (achados) {
+      if (minha !== leituraCampanha) return;
+      var porId = new Map((achados || []).map(function (p) { return [p.id, p]; }));
+      produtosCampanha.forEach(function (item) {
+        var p = porId.get(item.id);
+        if (p) Object.assign(item, resumoDoProduto(p));
+        else if (!item.nome) item.fora = true;
+      });
+      desenharCampanha();
+    }, function () { /* a lista fica com os códigos */ });
+  }
+
+  function moverCampanha(i, passo) {
+    var item = produtosCampanha.splice(i, 1)[0];
+    produtosCampanha.splice(i + passo, 0, item);
+    desenharCampanha();
+  }
+
+  function desenharCampanha() {
+    var ul = $('cmp-produtos');
+    limpar(ul);
+    $('cmp-produtos-vazio').hidden = produtosCampanha.length > 0;
+    $('cmp-contagem').textContent = produtosCampanha.length ? produtosCampanha.length + ' de ' + MAX_CAMPANHA + ' produtos escolhidos' : '';
+    produtosCampanha.forEach(function (item, i) {
+      var li = el('li');
+      li.setAttribute('data-campanha-produto', item.id);
+      fotoDoItem(li, item);
+      li.appendChild(nomeDoItem(item));
+      var botoes = el('div', null, 'vitrine-acoes');
+      var nome = item.nome || item.id;
+      botaoVitrine(botoes, 'Subir', 'Subir ' + nome, function () { moverCampanha(i, -1); }, i === 0);
+      botaoVitrine(botoes, 'Descer', 'Descer ' + nome, function () { moverCampanha(i, 1); }, i === produtosCampanha.length - 1);
+      botaoVitrine(botoes, 'Remover', 'Remover ' + nome, function () { produtosCampanha.splice(i, 1); desenharCampanha(); });
+      li.appendChild(botoes);
+      ul.appendChild(li);
+    });
+    var res = $('cmp-resultados');
+    limpar(res);
+    var cheia = produtosCampanha.length >= MAX_CAMPANHA;
+    resultadosCampanha.forEach(function (p) {
+      var escolhido = produtosCampanha.some(function (item) { return item.id === p.id; });
+      var li = el('li');
+      li.setAttribute('data-campanha-resultado', p.id);
+      fotoDoItem(li, p);
+      li.appendChild(nomeDoItem(p));
+      var botoes = el('div', null, 'vitrine-acoes');
+      botaoVitrine(botoes, escolhido ? 'Já escolhido' : 'Adicionar', 'Adicionar ' + p.nome, function () {
+        produtosCampanha.push(p);
+        desenharCampanha();
+      }, escolhido || cheia);
+      li.appendChild(botoes);
+      res.appendChild(li);
+    });
+  }
+
+  function buscarCampanha() {
+    var termo = $('cmp-busca').value.trim();
+    var minha = ++buscaCampanha;
+    if (!termo) {
+      resultadosCampanha = [];
+      desenharCampanha();
+      $('resultado-campanhas').textContent = 'Escreva o nome ou o código do produto.';
+      return;
+    }
+    $('resultado-campanhas').textContent = 'Buscando…';
+    api('/v1/loja/catalogo/produtos?busca=' + encodeURIComponent(termo)).then(function (pagina) {
+      if (minha !== buscaCampanha) return;
+      resultadosCampanha = (pagina.itens || []).map(resumoDoProduto);
+      desenharCampanha();
+      $('resultado-campanhas').textContent = resultadosCampanha.length ? '' : 'Nenhum produto encontrado.';
+    }, function (erro) {
+      if (minha === buscaCampanha) $('resultado-campanhas').textContent = mensagemDeErro(erro);
+    });
+  }
+
+  $('btn-cmp-buscar').addEventListener('click', buscarCampanha);
+  $('cmp-busca').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); buscarCampanha(); }
+  });
+  $('btn-cancelar-campanha').addEventListener('click', function () {
+    limparFormularioCampanha();
+    $('resultado-campanhas').textContent = '';
+  });
+  $('btn-salvar-campanha').addEventListener('click', function () {
+    var nome = $('cmp-nome').value.trim();
+    if (!nome) {
+      $('resultado-campanhas').textContent = 'Dê um nome à campanha (ex.: Black Friday).';
+      return;
+    }
+    if (!produtosCampanha.length) {
+      $('resultado-campanhas').textContent = 'Escolha pelo menos um produto.';
+      return;
+    }
+    var corpo = { nome: nome, idioma: $('cmp-idioma').value, produtoIds: produtosCampanha.map(function (p) { return p.id; }) };
+    var editando = campanhaEditando;
+    var pedido = editando
+      ? api('/v1/loja/links-campanha/' + editando, { method: 'PATCH', body: corpo })
+      : api('/v1/loja/links-campanha', { method: 'POST', body: corpo });
+    mudarCampanha(this, pedido, editando ? 'Link atualizado.' : 'Link criado. Use "Copiar link" e cole no disparo.').then(function (r) {
+      if (r) limparFormularioCampanha();
+    });
   });
 
   // ── Aba WhatsApp oficial ─────────────────────────────────────────────────

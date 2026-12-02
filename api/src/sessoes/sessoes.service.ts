@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, Sessao as SessaoBanco } from '@prisma/client';
 import { ConfigApp, CONFIG_APP } from '../comum/config';
@@ -11,6 +11,10 @@ import { calcularTotais, resumoDoPedido } from './calculo';
 import { Checkout, Cliente, EnderecoContato, EventoPublico, FiltroLink, ItemPublico, PedidoNaLoja, SessaoCompleta, SessaoPublica, StatusSessao, Totais } from './tipos';
 
 const MAX_EVENTOS = 30;
+/** chatId das sessões sem conversa por trás: links de campanha e links públicos de demonstração. */
+export const CHAT_CAMPANHA = 'campanha:';
+export const CHAT_DEMONSTRACAO = 'demo:';
+export const semConversa = (chatId: string) => chatId.startsWith(CHAT_CAMPANHA) || chatId.startsWith(CHAT_DEMONSTRACAO);
 /** Links ativos do mesmo carrinho: o atual mais os anteriores. */
 export const MAX_LINKS = 5;
 
@@ -188,6 +192,32 @@ export class SessoesService {
       },
     });
     return { token: criada.token, expiraEm: criada.expiraEm.toISOString() };
+  }
+
+  /**
+   * Link de campanha (disparo): cada pessoa que toca no link ganha um carrinho próprio, aberto nos produtos
+   * escolhidos pela loja. Não há conversa por trás: o chatId só marca a origem, e o cliente informa nome e telefone
+   * no checkout.
+   */
+  async criarParaCampanha(link: { id: string; lojaId: string; nome: string; produtoIds: string[]; idioma: string | null }): Promise<string> {
+    const { expiracaoLinkDias } = await this.configLoja.obter(link.lojaId);
+    const criada = await this.prisma.sessao.create({
+      data: {
+        lojaId: link.lojaId,
+        token: randomBytes(24).toString('base64url'),
+        chatId: `${CHAT_CAMPANHA}${randomUUID()}`,
+        linkCampanhaId: link.id,
+        cliente: { nome: '', telefone: '' } as unknown as Prisma.InputJsonValue,
+        totais: calcularTotais([], null) as unknown as Prisma.InputJsonValue,
+        expiraEm: new Date(Date.now() + expiracaoLinkDias * 86_400_000),
+        ...(link.produtoIds.length ? { filtro: { produtoIds: link.produtoIds } as unknown as Prisma.InputJsonValue } : {}),
+        idioma: link.idioma === 'es' ? 'es' : null,
+        origem: 'campanha',
+        geradoPor: link.nome.trim().slice(0, 120),
+        eventos: { create: { tipo: 'link', texto: `Cliente abriu o link da campanha "${link.nome}"`, autor: 'sistema' } },
+      },
+    });
+    return criada.token;
   }
 
   /**

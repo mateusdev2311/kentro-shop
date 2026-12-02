@@ -15,8 +15,8 @@ const MAX_PRODUTOS = 15;
 const MAX_FINALIZADOS = 50_000;
 const CANCELADOS = new Set(['CANCELADO', 'CANCELLED', 'CANCELED']);
 
-export type Origem = 'atendente' | 'ia' | 'ura' | 'totem';
-const ORIGENS: Origem[] = ['ia', 'ura', 'totem', 'atendente'];
+export type Origem = 'atendente' | 'ia' | 'ura' | 'totem' | 'campanha';
+const ORIGENS: Origem[] = ['ia', 'ura', 'totem', 'campanha', 'atendente'];
 
 export interface Numeros {
   /** Links gerados (atendimentos novos) no período. */
@@ -165,7 +165,7 @@ export class RelatoriosService {
       if (!linha) totens.set(chave, (linha = vazio()));
       return linha;
     };
-    const origemDe = (o: string): Origem => (o === 'ia' || o === 'ura' || o === 'totem' ? o : 'atendente');
+    const origemDe = (o: string): Origem => (o === 'ia' || o === 'ura' || o === 'totem' || o === 'campanha' ? o : 'atendente');
 
     for (const g of links) {
       porOrigem.get(origemDe(g.origem))!.links += g._count._all;

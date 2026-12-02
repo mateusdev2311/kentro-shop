@@ -5,15 +5,13 @@ import { PrismaService } from '../comum/prisma.service';
 import { Idioma } from '../conectores/demonstracao/espanhol/aplicar';
 import { existeNicho } from '../conectores/demonstracao/nichos';
 import { IntegracoesService } from '../integracoes/integracoes.service';
-import { SessoesService } from '../sessoes/sessoes.service';
+import { CHAT_DEMONSTRACAO, SessoesService } from '../sessoes/sessoes.service';
 
 // Link público de demonstração, para campanhas: a Kentro manda um carrossel em que cada cartão abre
 // /demo/<ramo> (português) ou /demo/es/<ramo> (espanhol). Cada visita ganha um carrinho próprio na loja de
 // demonstração (DEMO_LOJA_ID) e cai no catálogo daquele ramo, no idioma do link. Quem toca de novo no mesmo
 // cartão volta para o mesmo carrinho (o token fica num cookie), para não criar uma sessão a cada toque.
 
-/** chatId das sessões abertas pelo link público: não há conversa por trás, só marca a origem. */
-export const CHAT_DEMONSTRACAO = 'demo:';
 const ATENDENTE = 'Demonstração (link público)';
 
 @Injectable()

@@ -728,4 +728,104 @@ describe('abas de configuração do Admin', () => {
     expect(t.chamadas.some((c) => c.method === 'POST')).toBe(false);
     expect(t.visivel('ia-bloco-token')).toBe(false);
   });
+  describe('Campanhas: links com produtos escolhidos', () => {
+    const chamadasDe = (metodo: string, trecho: string) => t.chamadas.filter((c) => c.method === metodo && c.url.endsWith(trecho));
+    const produto = (id: string, nome: string) => ({ id, nome, sku: `S${id}`, imagens: [] });
+    const link = {
+      id: 'c1', nome: 'Black Friday', url: 'https://api.teste/l/abcdefghijkl', produtoIds: ['A', 'B'], idioma: 'pt', ativo: true,
+      criadoEm: '2026-12-02T12:00:00.000Z', visitas: 12, pedidos: 3,
+    };
+    const lista = (links: object[]) => ({ status: 200, body: { links } });
+    const botoes = (id: string) => [...t.document.querySelectorAll(`[data-campanha="${id}"] button`)] as HTMLButtonElement[];
+
+    it('lista os links com o endereço e os números; cria um link com os produtos buscados, na ordem escolhida', async () => {
+      t = await abrir({
+        'GET /v1/loja/links-campanha': lista([link]),
+        'GET /v1/loja/catalogo/produtos': { status: 200, body: { itens: [produto('A', 'Ozempic'), produto('C', 'Mounjaro')] } },
+        'POST /v1/loja/links-campanha': { status: 201, body: { ...link, id: 'c2', nome: 'Natal' } },
+      });
+      await t.clicar('botao-aba-campanhas');
+      await t.esperar(5);
+      expect(t.visivel('aba-campanhas')).toBe(true);
+      const item = t.document.querySelector('[data-campanha="c1"]')!;
+      expect(item.textContent).toContain('Ligado · 2 produtos · Português · 12 pessoas abriram · 3 pedidos');
+      expect(item.querySelector('code')!.textContent).toBe(link.url);
+      botoes('c1').find((b) => b.textContent === 'Copiar link')!.click();
+      await t.esperar(2);
+      expect(t.copiados).toEqual([link.url]);
+
+      await t.clicar('btn-salvar-campanha');
+      expect(t.texto('resultado-campanhas')).toBe('Dê um nome à campanha (ex.: Black Friday).');
+      t.preencher('cmp-nome', ' Natal ');
+      await t.clicar('btn-salvar-campanha');
+      expect(t.texto('resultado-campanhas')).toBe('Escolha pelo menos um produto.');
+
+      t.preencher('cmp-busca', 'ozem');
+      await t.clicar('btn-cmp-buscar');
+      await t.esperar(5);
+      const adicionar = (id: string) => (t.document.querySelector(`[data-campanha-resultado="${id}"] button`) as HTMLButtonElement).click();
+      adicionar('A');
+      adicionar('C');
+      expect((t.document.querySelector('[data-campanha-resultado="A"] button') as HTMLButtonElement).textContent).toBe('Já escolhido');
+      (t.document.querySelector('[data-campanha-produto="C"] button') as HTMLButtonElement).click(); // Subir
+      escolher(t, 'cmp-idioma', 'es');
+      await t.clicar('btn-salvar-campanha');
+      await t.esperar(5);
+      expect(chamadasDe('POST', '/v1/loja/links-campanha').map((c) => JSON.parse(c.body!))).toEqual([{ nome: 'Natal', idioma: 'es', produtoIds: ['C', 'A'] }]);
+      expect(t.texto('resultado-campanhas')).toBe('Link criado. Use "Copiar link" e cole no disparo.');
+      expect(t.valor('cmp-nome')).toBe('');
+      expect(t.visivel('cmp-produtos-vazio')).toBe(true);
+    });
+
+    it('edita os produtos do link (o endereço continua), desliga e remove com confirmação', async () => {
+      t = await abrir({
+        'GET /v1/loja/links-campanha': lista([link]),
+        'GET /v1/loja/catalogo/produtos-por-id': { status: 200, body: [produto('A', 'Ozempic'), produto('B', 'Dipirona')] },
+        'PATCH /v1/loja/links-campanha/c1': { status: 200, body: link },
+        'DELETE /v1/loja/links-campanha/c1': { status: 200, body: { ok: true } },
+      });
+      await t.clicar('botao-aba-campanhas');
+      await t.esperar(5);
+      botoes('c1').find((b) => b.textContent === 'Editar')!.click();
+      await t.esperar(5);
+      expect(t.valor('cmp-nome')).toBe('Black Friday');
+      expect(t.texto('cmp-titulo')).toBe('Editar "Black Friday"');
+      expect(t.visivel('btn-cancelar-campanha')).toBe(true);
+      expect(t.document.querySelector('[data-campanha-produto="B"]')!.textContent).toContain('Dipirona');
+      (t.document.querySelectorAll('[data-campanha-produto="A"] button')[2] as HTMLButtonElement).click(); // Remover
+      await t.clicar('btn-salvar-campanha');
+      await t.esperar(5);
+      botoes('c1').find((b) => b.textContent === 'Desligar')!.click();
+      await t.esperar(5);
+      expect(chamadasDe('PATCH', '/v1/loja/links-campanha/c1').map((c) => JSON.parse(c.body!))).toEqual([
+        { nome: 'Black Friday', idioma: 'pt', produtoIds: ['B'] },
+        { ativo: false },
+      ]);
+      expect(t.texto('cmp-titulo')).toBe('Novo link');
+      botoes('c1').find((b) => b.textContent === 'Remover')!.click();
+      await t.esperar(5);
+      expect(chamadasDe('DELETE', '/v1/loja/links-campanha/c1')).toHaveLength(1);
+      expect(t.texto('resultado-campanhas')).toBe('Link removido.');
+    });
+
+    it('recusa da API aparece e o formulário continua preenchido', async () => {
+      t = await abrir({
+        'GET /v1/loja/links-campanha': lista([]),
+        'GET /v1/loja/catalogo/produtos': { status: 200, body: { itens: [produto('A', 'Ozempic')] } },
+        'POST /v1/loja/links-campanha': { status: 400, body: { erro: { codigo: 'PRODUTO_NAO_ENCONTRADO', mensagem: 'Estes produtos não estão no catálogo: A.' } } },
+      });
+      await t.clicar('botao-aba-campanhas');
+      await t.esperar(5);
+      expect(t.visivel('cmp-vazio')).toBe(true);
+      t.preencher('cmp-nome', 'Natal');
+      t.preencher('cmp-busca', 'ozem');
+      await t.clicar('btn-cmp-buscar');
+      await t.esperar(5);
+      (t.document.querySelector('[data-campanha-resultado="A"] button') as HTMLButtonElement).click();
+      await t.clicar('btn-salvar-campanha');
+      await t.esperar(5);
+      expect(t.texto('resultado-campanhas')).toContain('Estes produtos não estão no catálogo: A.');
+      expect(t.valor('cmp-nome')).toBe('Natal');
+    });
+  });
 });

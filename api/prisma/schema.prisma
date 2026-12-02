@@ -38,6 +38,7 @@ model Loja {
   banners        BannerLoja[]
   whatsappMeta   WhatsappMeta?
   totens         Totem[]
+  linksCampanha  LinkCampanha[]
 
   @@map("lojas")
 }
@@ -277,6 +278,8 @@ model Sessao {
   finalizadaPorNome String  @default("") @map("finalizada_por_nome")
   /// Compra feita no totem de autoatendimento (origem "totem"). Nulo = link do atendimento (ou totem já removido).
   totemId           String? @map("totem_id") @db.Uuid
+  /// Sessão aberta por um link de campanha (disparo): um carrinho por pessoa que tocou no link.
+  linkCampanhaId    String? @map("link_campanha_id") @db.Uuid
   criadaEm     DateTime     @default(now()) @map("criada_em")
   atualizadaEm DateTime     @updatedAt @map("atualizada_em")
 
@@ -285,11 +288,37 @@ model Sessao {
   eventos EventoSessao[]
   links   LinkSessao[]
   totem   Totem?         @relation(fields: [totemId], references: [id], onDelete: SetNull)
+  linkCampanha LinkCampanha? @relation(fields: [linkCampanhaId], references: [id], onDelete: SetNull)
 
   @@index([lojaId, chatId])
   @@index([lojaId, criadaEm])
   @@index([lojaId, finalizadaEm])
+  @@index([linkCampanhaId])
   @@map("sessoes")
+}
+
+/// Link de campanha: um endereço público e fixo (/l/<codigo>) com produtos escolhidos pela loja, para mandar no
+/// mesmo disparo para muita gente (ex.: botão do carrossel de uma campanha). Cada pessoa que toca ganha o próprio
+/// carrinho, que abre nesses produtos.
+model LinkCampanha {
+  id           String   @id @default(uuid()) @db.Uuid
+  lojaId       String   @map("loja_id") @db.Uuid
+  nome         String
+  /// Parte pública do link.
+  codigo       String   @unique
+  /// Produtos escolhidos, na ordem em que aparecem para o cliente.
+  produtoIds   String[] @map("produto_ids")
+  /// "es" = telas do catálogo em espanhol. null = português.
+  idioma       String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  loja    Loja     @relation(fields: [lojaId], references: [id], onDelete: Cascade)
+  sessoes Sessao[]
+
+  @@index([lojaId, criadoEm])
+  @@map("links_campanha")
 }
 
 /// Totem de autoatendimento na loja física: um link fixo e público (/totem/<codigo>). Cada compra vira uma sessão

@@ -5,7 +5,7 @@ import { verificarDestino } from '../conectores/nucleo/destino';
 import { ChaveLojaGuard, Papel, RequisicaoDaLoja } from '../lojas/chave-loja.guard';
 import { moeda, resumoParaCliente } from './calculo';
 import { CarrinhoService } from './carrinho.service';
-import { SessoesService } from './sessoes.service';
+import { semConversa, SessoesService } from './sessoes.service';
 import { SessaoCompleta } from './tipos';
 
 // Aviso de pedido finalizado para a Kentro (spec 11.3): a API posta numa captura de webhook da instância, e a
@@ -88,8 +88,10 @@ export class AvisoKentroService implements OnModuleInit {
   private async aoFinalizar(sessao: SessaoCompleta, lojaId: string): Promise<void> {
     const { urlCapturaKentro } = await this.configLoja.obter(lojaId);
     if (!urlCapturaKentro) return;
-    // O chatId é do atendimento, não do cliente: não vem na SessaoCompleta.
-    const chatId = (await this.sessoes.chatDaSessao(sessao.id)) ?? '';
+    // O chatId é do atendimento, não do cliente: não vem na SessaoCompleta. Link de campanha ou de demonstração não
+    // tem atendimento: vai vazio, e a automação da Kentro abre a conversa pelo telefone que o cliente informou.
+    const doBanco = (await this.sessoes.chatDaSessao(sessao.id)) ?? '';
+    const chatId = semConversa(doBanco) ? '' : doBanco;
     const status = await this.enviar(urlCapturaKentro, { ...avisoDe(sessao), chatId }).catch((e: unknown) => {
       this.logger.warn(`aviso não entregue: ${e instanceof Error ? e.constructor.name : 'erro'}`);
       return 0;
