@@ -1,4 +1,5 @@
 import { Produto } from '../../../contratos/modelo';
+import { Idioma, traducaoDoNicho, traducaoDoProduto } from '../espanhol/aplicar';
 import { BannerDemo, svgDoBanner, svgDoProduto, Visual } from '../imagens';
 import { farmacia } from './farmacia';
 import { mercado } from './mercado';
@@ -46,12 +47,14 @@ export function caminhoDaImagem(sku: string, variacaoId?: string): string {
   return `/demo/imagens/${sku}${variacaoId ? `~${variacaoId}` : ''}.svg`;
 }
 
-/** O SVG de "SKU.svg" ou "SKU~VARIACAO.svg"; null se não existir. */
-export function svgDaImagem(arquivo: string): string | null {
+/** O SVG de "SKU.svg" ou "SKU~VARIACAO.svg"; null se não existir. Em espanhol, com o texto do rótulo traduzido. */
+export function svgDaImagem(arquivo: string, idioma: Idioma = 'pt'): string | null {
   const m = ARQUIVO.exec(arquivo);
   const achado = m && POR_SKU.get(m[1]);
   if (!achado) return null;
   let visual: Visual = achado.produto.visual;
+  const t = idioma === 'es' ? traducaoDoProduto(achado.produto.sku) : undefined;
+  if (t && visual.rotulo) visual = { ...visual, rotulo: t.rotulo ?? visual.rotulo, ...(visual.detalhe ? { detalhe: t.detalhe ?? visual.detalhe } : {}) };
   if (m[2]) {
     const variacao = achado.produto.variacoes.find((v) => v.id === m[2]);
     if (!variacao?.cores?.length) return null;
@@ -61,14 +64,16 @@ export function svgDaImagem(arquivo: string): string | null {
 }
 
 /** O SVG do banner "nicho-N.svg" (N a partir de 1); null se não existir. */
-export function svgDoBannerDemo(arquivo: string): string | null {
+export function svgDoBannerDemo(arquivo: string, idioma: Idioma = 'pt'): string | null {
   const m = /^([a-z]+)-(\d)\.svg$/.exec(arquivo);
   const nicho = m && POR_ID.get(m[1]);
-  const banner = nicho?.banners[Number(m![2]) - 1];
+  const indice = Number(m?.[2]) - 1;
+  const banner = nicho?.banners[indice];
   if (!banner) return null;
+  const texto = (idioma === 'es' && traducaoDoNicho(nicho.id)?.banners[indice]) || banner;
   const dados: BannerDemo = {
-    titulo: banner.titulo,
-    subtitulo: banner.subtitulo,
+    titulo: texto.titulo,
+    subtitulo: texto.subtitulo,
     cor: banner.cor,
     cor2: banner.cor2,
     visuais: banner.skus.map((s) => POR_SKU.get(s)?.produto.visual).filter((v): v is Visual => !!v),

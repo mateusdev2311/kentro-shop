@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { brl, iniciais } from '../formato';
+import { t } from '../i18n';
 import { precos } from '../precos';
 import type { Produto, Variacao } from '../tipos';
 
@@ -56,7 +57,7 @@ export function PrecoDe({ de, por }: { de: number; por: number }) {
   const pct = percentualDeDesconto(de, por);
   return (
     <div class="preco-de">
-      De <s>{brl(de)}</s>
+      {t('De')} <s>{brl(de)}</s>
       {pct >= 1 && <span class="preco-desconto">-{pct}%</span>}
     </div>
   );

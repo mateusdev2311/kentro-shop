@@ -152,6 +152,8 @@ export interface PedidoAnterior {
 
 export interface Abertura {
   sessao: Sessao;
+  /** Idioma do catálogo do link (ausente = 'pt'). */
+  idioma?: 'pt' | 'es';
   /** O pedido é criado na loja (ex.: Nuvemshop): o checkout pede o e-mail e termina no link de pagamento. */
   pedidoNaLoja?: boolean;
   /** Com pedidoNaLoja: o pedido entra direto no sistema da loja (ex.: ERP) e é pago ao receber; sem e-mail. */

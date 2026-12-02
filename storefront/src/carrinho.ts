@@ -1,5 +1,6 @@
 import type { Api } from './api';
 import { ehErroDaApi } from './api';
+import { t, traduzirMensagemDaApi } from './i18n';
 import { pedidoAberto, type PedidoDeItem, type Sessao } from './tipos';
 
 /**
@@ -71,7 +72,7 @@ export function criarCarrinho(
       return true;
     } catch (e) {
       if (minha !== versao) return true;
-      eventos.aoAviso(ehErroDaApi(e) ? e.mensagem : 'Não foi possível salvar o carrinho.', true);
+      eventos.aoAviso(ehErroDaApi(e) ? traduzirMensagemDaApi(e.mensagem) : t('Não foi possível salvar o carrinho.'), true);
       // Pedido já enviado (ex.: finalizado em outra aba): traz o estado do servidor.
       if (ehErroDaApi(e) && e.codigo === 'PEDIDO_JA_ENVIADO') await recarregar();
       return false;
@@ -90,7 +91,7 @@ export function criarCarrinho(
 
   function alterar(produtoId: string, variacaoId: string | null | undefined, quantidade: number): void {
     if (!pedidoAberto(sessao)) {
-      eventos.aoAviso('Seu pedido já foi enviado ao atendente.', true);
+      eventos.aoAviso(t('Seu pedido já foi enviado ao atendente.'), true);
       return;
     }
     const k = chave(produtoId, variacaoId);

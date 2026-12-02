@@ -1,5 +1,6 @@
 import type { Carrinho as EstadoCarrinho } from '../carrinho';
 import { brl, num, unidade } from '../formato';
+import { t } from '../i18n';
 import { precos } from '../precos';
 import { Imagem } from './comum';
 
@@ -32,20 +33,20 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar, noTotem = false }: P
     const atualizando = carrinho.pendente && carrinho.totalItens > 0;
     return (
       <div class="carrinho">
-        <h2 id="carrinho-titulo">Seu carrinho</h2>
+        <h2 id="carrinho-titulo">{t('Seu carrinho')}</h2>
         <p class="vazio">
           {atualizando ? (
-            'Atualizando o carrinho…'
+            t('Atualizando o carrinho…')
           ) : (
             <>
-              Seu carrinho está vazio.
+              {t('Seu carrinho está vazio.')}
               <br />
-              Escolha os produtos no catálogo.
+              {t('Escolha os produtos no catálogo.')}
             </>
           )}
         </p>
         <button type="button" class="botao largo" onClick={aoFechar}>
-          Ver produtos
+          {t('Ver produtos')}
         </button>
       </div>
     );
@@ -55,7 +56,7 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar, noTotem = false }: P
   const subtotal = subtotalDaTela(carrinho);
   return (
     <div class="carrinho">
-      <h2 id="carrinho-titulo">Seu carrinho</h2>
+      <h2 id="carrinho-titulo">{t('Seu carrinho')}</h2>
       {linhas.map((i) => {
         const nome = i.variacaoNome ? `${i.nome} (${i.variacaoNome})` : i.nome;
         const m2 = i.m2PorUnidade ? ` · ${num(i.m2PorUnidade * i.quantidade)} m²` : '';
@@ -72,25 +73,25 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar, noTotem = false }: P
               </small>
               <div class="item-acoes">
                 <div class="quantidade pequena">
-                  <button type="button" aria-label={`Diminuir ${nome}`} onClick={() => carrinho.somar(i.produtoId, i.variacaoId, -1)}>
+                  <button type="button" aria-label={t('Diminuir {nome}', { nome })} onClick={() => carrinho.somar(i.produtoId, i.variacaoId, -1)}>
                     −
                   </button>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    aria-label={`Quantidade de ${nome}`}
+                    aria-label={t('Quantidade de {nome}', { nome })}
                     value={i.quantidade}
                     onChange={(e) => carrinho.alterar(i.produtoId, i.variacaoId, Math.max(0, Math.floor(Number(e.currentTarget.value)) || 0))}
                   />
-                  <button type="button" aria-label={`Aumentar ${nome}`} onClick={() => carrinho.somar(i.produtoId, i.variacaoId, 1)}>
+                  <button type="button" aria-label={t('Aumentar {nome}', { nome })} onClick={() => carrinho.somar(i.produtoId, i.variacaoId, 1)}>
                     +
                   </button>
                 </div>
                 {comPreco && <span class="item-preco">{brl(i.precoUnitario * i.quantidade)}</span>}
               </div>
               <button type="button" class="remover" onClick={() => carrinho.alterar(i.produtoId, i.variacaoId, 0)}>
-                Remover
+                {t('Remover')}
               </button>
             </div>
           </div>
@@ -99,39 +100,37 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar, noTotem = false }: P
       {comPreco ? (
         <div class="totais">
           <div>
-            <span>
-              Subtotal ({itens} {itens === 1 ? 'item' : 'itens'})
-            </span>
+            <span>{itens === 1 ? t('Subtotal ({n} item)', { n: itens }) : t('Subtotal ({n} itens)', { n: itens })}</span>
             <span>{brl(subtotal)}</span>
           </div>
           {!noTotem && (
             <div>
-              <span>Entrega</span>
-              <span class="dica">calculada no próximo passo</span>
+              <span>{t('Entrega')}</span>
+              <span class="dica">{t('calculada no próximo passo')}</span>
             </div>
           )}
           <div class="total">
-            <span>Total</span>
+            <span>{t('Total')}</span>
             <span>{brl(subtotal)}</span>
           </div>
         </div>
       ) : (
         <div class="totais">
           <div class="total">
-            <span>Itens</span>
+            <span>{t('Itens')}</span>
             <span>{itens}</span>
           </div>
         </div>
       )}
       <button type="button" class="botao primario largo" onClick={aoContinuar}>
-        Continuar
+        {t('Continuar')}
       </button>
       <p class="dica" style={{ textAlign: 'center' }}>
         {noTotem
-          ? 'Nada é cobrado agora. Você paga no caixa da loja.'
+          ? t('Nada é cobrado agora. Você paga no caixa da loja.')
           : comPreco
-            ? 'Nada é cobrado agora. Um atendente confirma o pedido com você.'
-            : 'O atendente envia os valores pela conversa.'}
+            ? t('Nada é cobrado agora. Um atendente confirma o pedido com você.')
+            : t('O atendente envia os valores pela conversa.')}
       </p>
     </div>
   );

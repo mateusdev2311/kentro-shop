@@ -5,6 +5,7 @@ import { aplicarAparencia } from './aparencia';
 import { criarCarrinho, type DocumentoVisivel } from './carrinho';
 import type { EnderecoCep } from './cep';
 import { brl, iniciais } from './formato';
+import { definirIdioma, localeAtual, t, traduzirMensagemDaApi } from './i18n';
 import { precos } from './precos';
 import { pedidoAberto, type Abertura, type Banner, type Categoria, type CorpoFinalizar, type Diferenca, type Produto } from './tipos';
 import { Banners } from './telas/Banners';
@@ -29,7 +30,6 @@ export interface Dependencias {
 const ATRASO_BUSCA = 400;
 const DURACAO_AVISO = 2600;
 const COR_VALIDA = /^#[0-9a-f]{3,8}$/i;
-const TITULO_VITRINE_INICIAL = 'Mais vendidos';
 
 type Painel = null | 'carrinho' | 'checkout' | 'diferencas';
 
@@ -62,6 +62,9 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
     setErroAbertura(null);
     try {
       const a = await api.abrir();
+      // Idioma antes de qualquer tela: tudo já aparece no idioma do link. O totem fica sempre em português.
+      definirIdioma(totem ? 'pt' : (a.idioma ?? 'pt'));
+      document.documentElement.lang = localeAtual();
       precos.definir(a.mostrarPrecos !== false);
       carrinho.aplicar(a.sessao);
       setSelecao(!!a.filtro);
@@ -73,7 +76,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         .catch(() => setCategorias([]));
     } catch (e) {
       if (ehErroDaApi(e) && e.status === 404) setErroAbertura({ mensagem: e.mensagem, podeTentar: false });
-      else setErroAbertura({ mensagem: 'Não conseguimos carregar o catálogo. Verifique sua conexão e tente de novo.', podeTentar: true });
+      else setErroAbertura({ mensagem: t('Não conseguimos carregar o catálogo. Verifique sua conexão e tente de novo.'), podeTentar: true });
     }
   }, []);
   useEffect(() => void abrir(), []);
@@ -120,7 +123,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         setTemMais(r.temMais);
         setTotal(r.total);
       } catch (e) {
-        if (meu === pedidoLista.current) setErroLista(ehErroDaApi(e) ? e.mensagem : 'Não foi possível carregar os produtos.');
+        if (meu === pedidoLista.current) setErroLista(ehErroDaApi(e) ? traduzirMensagemDaApi(e.mensagem) : t('Não foi possível carregar os produtos.'));
       } finally {
         if (meu === pedidoLista.current) setCarregando(false);
       }
@@ -212,7 +215,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
 
   async function finalizar(corpo: CorpoFinalizar): Promise<void> {
     // O servidor precisa ter o carrinho da tela antes de fechar o pedido.
-    if (!(await carrinho.sincronizarJa())) throw { status: 0, codigo: 'CARRINHO', mensagem: 'Não foi possível salvar o carrinho. Tente de novo.' };
+    if (!(await carrinho.sincronizarJa())) throw { status: 0, codigo: 'CARRINHO', mensagem: t('Não foi possível salvar o carrinho. Tente de novo.') };
     try {
       const sessao = await api.finalizar(corpo);
       carrinho.aplicar(sessao);
@@ -233,9 +236,9 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
 
   // ── Telas ────────────────────────────────────────────
   if (erroAbertura && totem && !erroAbertura.podeTentar)
-    return <LinkInvalido mensagem="Esta compra não está mais disponível. Toque para começar outra." aoTentarDeNovo={totem.recomecar} />;
+    return <LinkInvalido mensagem={t('Esta compra não está mais disponível. Toque para começar outra.')} aoTentarDeNovo={totem.recomecar} />;
   if (erroAbertura) return <LinkInvalido mensagem={erroAbertura.mensagem} aoTentarDeNovo={erroAbertura.podeTentar ? () => void abrir() : undefined} />;
-  if (!abertura || !carrinho.sessao) return <p class="carregando">Carregando…</p>;
+  if (!abertura || !carrinho.sessao) return <p class="carregando">{t('Carregando…')}</p>;
 
   const sessao = carrinho.sessao;
   const ultimoPedido = abertura.historico?.pedidos[0];
@@ -247,12 +250,12 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
   const listaPrincipal = produtos.filter((p) => !naAreaInicial.has(p.id));
   const nomeCategoria = filtroLink?.categoriaId ? categorias.find((c) => c.id === filtroLink.categoriaId)?.nome : undefined;
   const tituloDaSelecao = filtroLink?.produtoIds?.length
-    ? 'Separados para você'
+    ? t('Separados para você')
     : nomeCategoria
-      ? `Selecionados para você: ${nomeCategoria}`
+      ? t('Selecionados para você: {categoria}', { categoria: nomeCategoria })
       : filtroLink?.busca
-        ? `Selecionados para você: "${filtroLink.busca}"`
-        : 'Selecionados para você';
+        ? t('Selecionados para você: "{busca}"', { busca: filtroLink.busca })
+        : t('Selecionados para você');
 
   function escolherCategoria(id: string) {
     setSelecao(false);
@@ -275,7 +278,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
   function pedirDeNovo() {
     if (!ultimoPedido) return;
     for (const i of ultimoPedido.itens) carrinho.alterar(i.produtoId, i.variacaoId, carrinho.quantidade(i.produtoId, i.variacaoId) + i.quantidade);
-    mostrarAviso('Itens do último pedido adicionados ao carrinho');
+    mostrarAviso(t('Itens do último pedido adicionados ao carrinho'));
   }
   const totalItens = carrinho.totalItens;
   const catAtual = categorias.find((c) => c.id === categoria);
@@ -318,11 +321,11 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
           )}
           <div>
             <strong>{abertura.tema.nome}</strong>
-            <small>{totem ? (finalizado ? 'Pedido enviado à loja' : 'Autoatendimento') : finalizado ? 'Pedido enviado ao atendente' : 'Catálogo exclusivo'}</small>
+            <small>{totem ? (finalizado ? t('Pedido enviado à loja') : t('Autoatendimento')) : finalizado ? t('Pedido enviado ao atendente') : t('Catálogo exclusivo')}</small>
           </div>
           {totem && !finalizado && (
             <button type="button" class={`botao totem-cancelar${cancelando ? ' confirmar' : ''}`} onClick={cancelarCompra}>
-              {cancelando ? 'Toque de novo para cancelar' : 'Cancelar compra'}
+              {cancelando ? t('Toque de novo para cancelar') : t('Cancelar compra')}
             </button>
           )}
         </div>
@@ -336,15 +339,15 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
             </svg>
             <input
               type="search"
-              placeholder="Buscar produtos…"
-              aria-label="Buscar produtos"
+              placeholder={t('Buscar produtos…')}
+              aria-label={t('Buscar produtos')}
               autocomplete="off"
               enterKeyHint="search"
               value={buscaDigitada}
               onInput={(e) => setBuscaDigitada(e.currentTarget.value)}
             />
           </div>
-          <button type="button" class="botao-carrinho" aria-label={`Abrir carrinho (${totalItens} ${totalItens === 1 ? 'item' : 'itens'})`} onClick={abrirCarrinho}>
+          <button type="button" class="botao-carrinho" aria-label={totalItens === 1 ? t('Abrir carrinho ({n} item)', { n: totalItens }) : t('Abrir carrinho ({n} itens)', { n: totalItens })} onClick={abrirCarrinho}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M2.5 3.5h2.3l2.5 11a1 1 0 0 0 1 .8h9a1 1 0 0 0 1-.8l1.6-7.3H6"
@@ -361,9 +364,9 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
           </button>
         </div>
         {categorias.length > 0 && (
-          <nav class="categorias" aria-label="Categorias">
+          <nav class="categorias" aria-label={t('Categorias')}>
             <button type="button" class={categoria === '' && !emSelecao ? 'ativa' : ''} onClick={() => escolherCategoria('')}>
-              Todos
+              {t('Todos')}
             </button>
             {categorias.map((c) => (
               <button type="button" key={c.id} class={categoria === c.id && !emSelecao ? 'ativa' : ''} onClick={() => escolherCategoria(c.id)}>
@@ -380,7 +383,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         )}
         {noInicio && vitrineInicial.length > 0 && (
           <VitrineInicial
-            titulo={abertura.tema.vitrineTitulo || TITULO_VITRINE_INICIAL}
+            titulo={abertura.tema.vitrineTitulo || t('Mais vendidos')}
             produtos={vitrineInicial}
             noCarrinho={carrinho.quantidadeDoProduto}
             aoAbrir={setDetalhe}
@@ -391,7 +394,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
           <section class="selecao">
             <strong>{tituloDaSelecao}</strong>
             <button type="button" class="botao-texto" onClick={verTodos}>
-              Ver todo o catálogo
+              {t('Ver todo o catálogo')}
             </button>
           </section>
         )}
@@ -399,9 +402,9 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
           <section class="destaque totem-destaque">
             <div>
               <h1>
-                Escolha os produtos <em>e finalize aqui.</em>
+                {t('Escolha os produtos')} <em>{t('e finalize aqui.')}</em>
               </h1>
-              <p class="destaque-texto">Depois é só pagar no caixa e retirar. Toque em um produto para ver os detalhes.</p>
+              <p class="destaque-texto">{t('Depois é só pagar no caixa e retirar. Toque em um produto para ver os detalhes.')}</p>
             </div>
           </section>
         )}
@@ -418,36 +421,36 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
                     stroke-linejoin="round"
                   />
                 </svg>
-                Atendimento pelo WhatsApp
+                {t('Atendimento pelo WhatsApp')}
               </p>
               {abertura.tema.tituloDestaque ? (
                 <h1>{abertura.tema.tituloDestaque}</h1>
               ) : (
                 <h1>
-                  Monte seu pedido <em>com calma.</em>
+                  {t('Monte seu pedido')} <em>{t('com calma.')}</em>
                 </h1>
               )}
               <p class="destaque-texto">
-                {abertura.tema.boasVindas || 'Escolha os produtos, ajuste as quantidades e finalize. Um atendente confirma tudo com você na conversa.'}
+                {abertura.tema.boasVindas || t('Escolha os produtos, ajuste as quantidades e finalize. Um atendente confirma tudo com você na conversa.')}
               </p>
             </div>
             <ol class="passos">
               <li>
                 <span>1</span>
                 <p>
-                  <strong>Escolha</strong> os produtos e as quantidades
+                  <strong>{t('Escolha')}</strong> {t('os produtos e as quantidades')}
                 </p>
               </li>
               <li>
                 <span>2</span>
                 <p>
-                  <strong>Envie</strong> {precos.visiveis() ? 'o pedido' : 'o pedido de orçamento'} por aqui mesmo
+                  <strong>{t('Envie')}</strong> {precos.visiveis() ? t('o pedido por aqui mesmo') : t('o pedido de orçamento por aqui mesmo')}
                 </p>
               </li>
               <li>
                 <span>3</span>
                 <p>
-                  <strong>Confirme</strong> os detalhes com o atendente na conversa
+                  <strong>{t('Confirme')}</strong> {t('os detalhes com o atendente na conversa')}
                 </p>
               </li>
             </ol>
@@ -456,8 +459,8 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         {!busca && !categoria && !finalizado && ultimoPedido && (
           <section class="pedir-de-novo">
             <div>
-              <strong>Seu último pedido</strong>
-              <small>{new Date(ultimoPedido.data).toLocaleDateString('pt-BR')}</small>
+              <strong>{t('Seu último pedido')}</strong>
+              <small>{new Date(ultimoPedido.data).toLocaleDateString(localeAtual())}</small>
             </div>
             <ul>
               {ultimoPedido.itens.slice(0, 4).map((i) => (
@@ -466,19 +469,19 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
                   {i.variacaoNome ? ` (${i.variacaoNome})` : ''}
                 </li>
               ))}
-              {ultimoPedido.itens.length > 4 && <li>e mais {ultimoPedido.itens.length - 4}</li>}
+              {ultimoPedido.itens.length > 4 && <li>{t('e mais {n}', { n: ultimoPedido.itens.length - 4 })}</li>}
             </ul>
             <button type="button" class="botao" onClick={pedirDeNovo}>
-              Pedir de novo
+              {t('Pedir de novo')}
             </button>
           </section>
         )}
         {listaPrincipal.length > 0 && (
           <div class="resultado">
-            {!emSelecao && <h2>{busca ? `“${busca}”` : (catAtual?.nome ?? 'Todos os produtos')}</h2>}
+            {!emSelecao && <h2>{busca ? `“${busca}”` : (catAtual?.nome ?? t('Todos os produtos'))}</h2>}
             <span>
-              {quantos} produto{quantos === 1 ? '' : 's'}
-              {busca && catAtual && !emSelecao ? ` em ${catAtual.nome}` : ''}
+              {quantos === 1 ? t('{n} produto', { n: quantos }) : t('{n} produtos', { n: quantos })}
+              {busca && catAtual && !emSelecao ? ` ${t('em {categoria}', { categoria: catAtual.nome })}` : ''}
             </span>
           </div>
         )}
@@ -511,12 +514,12 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         <div class="barra-carrinho">
           <div class="barra-resumo">
             <small>
-              {totalItens} {totalItens === 1 ? 'item' : 'itens'} no carrinho
+              {totalItens === 1 ? t('{n} item no carrinho', { n: totalItens }) : t('{n} itens no carrinho', { n: totalItens })}
             </small>
             {precos.visiveis() && <strong>{brl(subtotalDaTela(carrinho))}</strong>}
           </div>
           <button type="button" class="botao primario" onClick={abrirCarrinho}>
-            Ver carrinho
+            {t('Ver carrinho')}
           </button>
         </div>
       )}
@@ -525,7 +528,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         <div class="painel">
           <div class="painel-fundo" onClick={() => setDetalhe(null)} />
           <section class="painel-folha" role="dialog" aria-modal="true" aria-labelledby="produto-nome">
-            <button type="button" class="fechar" aria-label="Fechar" onClick={() => setDetalhe(null)}>
+            <button type="button" class="fechar" aria-label={t('Fechar')} onClick={() => setDetalhe(null)}>
               ×
             </button>
             <Detalhe key={detalhe.id} produto={detalhe} api={api} carrinho={carrinho} aviso={mostrarAviso} fechar={() => setDetalhe(null)} />
@@ -537,7 +540,7 @@ export function App({ api, buscarCep, documento, totem }: Dependencias) {
         <div class="painel">
           <div class="painel-fundo" onClick={fecharPainel} />
           <section class="painel-folha lateral" role="dialog" aria-modal="true" aria-labelledby="carrinho-titulo">
-            <button type="button" class="fechar" aria-label="Fechar" onClick={fecharPainel}>
+            <button type="button" class="fechar" aria-label={t('Fechar')} onClick={fecharPainel}>
               ×
             </button>
             {conteudoPainel}

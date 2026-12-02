@@ -3,6 +3,7 @@ import type { Api } from '../api';
 import { ehErroDaApi } from '../api';
 import type { EnderecoCep } from '../cep';
 import { brl, cep as formatarCep, cpf as formatarCpf, cpfValido, telefone } from '../formato';
+import { t, traduzirMensagemDaApi } from '../i18n';
 import { precos } from '../precos';
 import type { Abertura, CorpoFinalizar, CotacaoFrete, DadosEntrega, FormaPagamento, Sessao } from '../tipos';
 
@@ -19,10 +20,10 @@ interface Props {
 type Tipo = 'entrega' | 'retirada';
 type Campo = keyof DadosEntrega;
 
-const FORMAS: { forma: FormaPagamento; rotulo: string }[] = [
-  { forma: 'dinheiro', rotulo: 'Dinheiro' },
-  { forma: 'cartao', rotulo: 'Cartão' },
-  { forma: 'pix', rotulo: 'PIX' },
+const formas = (): { forma: FormaPagamento; rotulo: string }[] => [
+  { forma: 'dinheiro', rotulo: t('Dinheiro') },
+  { forma: 'cartao', rotulo: t('Cartão') },
+  { forma: 'pix', rotulo: t('PIX') },
 ];
 
 /** "50", "50,00" ou "1.000,50" → número; vazio = 0; inválido = NaN. */
@@ -69,7 +70,7 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
   // CPF na nota (cupom fiscal): opcional e nunca preenchido sozinho, o cliente decide.
   const [cpf, setCpf] = useState('');
   const aCombinar = abertura.frete.regra === 'a_combinar';
-  const [frete, setFrete] = useState<CotacaoFrete | null>(aCombinar ? { titulo: 'Frete a combinar', valor: null, prazo: abertura.frete.prazo } : null);
+  const [frete, setFrete] = useState<CotacaoFrete | null>(aCombinar ? { titulo: t('Frete a combinar'), valor: null, prazo: abertura.frete.prazo } : null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const montado = useRef(true);
@@ -139,15 +140,15 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
 
   async function enviar() {
     setErro('');
-    if (!tipo) return setErro('Escolha entrega ou retirada.');
-    if (tipo === 'retirada' && !lojaId) return setErro('Escolha a loja para retirada.');
-    if (pedeEmail && !/^\S+@\S+\.\S+$/.test(email.trim())) return setErro('Informe o seu e-mail para receber o pedido.');
-    if (naEntrega && !forma) return setErro('Escolha a forma de pagamento.');
+    if (!tipo) return setErro(t('Escolha entrega ou retirada.'));
+    if (tipo === 'retirada' && !lojaId) return setErro(t('Escolha a loja para retirada.'));
+    if (pedeEmail && !/^\S+@\S+\.\S+$/.test(email.trim())) return setErro(t('Informe o seu e-mail para receber o pedido.'));
+    if (naEntrega && !forma) return setErro(t('Escolha a forma de pagamento.'));
     const trocoPara = forma === 'dinheiro' ? lerValor(troco) : 0;
-    if (Number.isNaN(trocoPara)) return setErro('Confira o valor do troco (ex.: 50 ou 100,00).');
-    if (trocoPara && trocoPara < subtotal + valorFrete) return setErro(`O troco precisa ser para um valor igual ou maior que o total (${brl(subtotal + valorFrete)}).`);
+    if (Number.isNaN(trocoPara)) return setErro(t('Confira o valor do troco (ex.: 50 ou 100,00).'));
+    if (trocoPara && trocoPara < subtotal + valorFrete) return setErro(t('O troco precisa ser para um valor igual ou maior que o total ({total}).', { total: brl(subtotal + valorFrete) }));
     const cpfDigitos = naEntrega ? cpf.replace(/\D/g, '') : '';
-    if (cpfDigitos && !cpfValido(cpfDigitos)) return setErro('Confira o CPF ou deixe o campo em branco.');
+    if (cpfDigitos && !cpfValido(cpfDigitos)) return setErro(t('Confira o CPF ou deixe o campo em branco.'));
     const base: CorpoFinalizar = tipo === 'entrega' ? { tipo, entrega: dados, observacoes } : { tipo, lojaRetiradaId: lojaId, observacoes };
     const corpo: CorpoFinalizar = pedeEmail
       ? { ...base, email: email.trim() }
@@ -158,7 +159,7 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
     try {
       await aoEnviar(corpo);
     } catch (e) {
-      if (montado.current) setErro(ehErroDaApi(e) ? e.mensagem : 'Não foi possível enviar. Tente de novo.');
+      if (montado.current) setErro(ehErroDaApi(e) ? traduzirMensagemDaApi(e.mensagem) : t('Não foi possível enviar. Tente de novo.'));
     } finally {
       if (montado.current) setEnviando(false);
     }
@@ -178,27 +179,27 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
   return (
     <div class="carrinho">
       <button type="button" class="botao-texto voltar" onClick={aoVoltar}>
-        ‹ Voltar ao carrinho
+        ‹ {t('Voltar ao carrinho')}
       </button>
-      <h2 id="carrinho-titulo">Como você prefere receber?</h2>
+      <h2 id="carrinho-titulo">{t('Como você prefere receber?')}</h2>
       <div class={`opcoes${opcoes.length === 1 ? ' uma' : ''}`}>
         {opcoes.includes('entrega') && (
           <button type="button" class={`opcao${tipo === 'entrega' ? ' ativa' : ''}`} aria-pressed={tipo === 'entrega'} onClick={() => setTipo('entrega')}>
-            <strong>Entrega</strong>
-            <small>Levamos até você</small>
+            <strong>{t('Entrega')}</strong>
+            <small>{t('Levamos até você')}</small>
           </button>
         )}
         {opcoes.includes('retirada') && (
           <button type="button" class={`opcao${tipo === 'retirada' ? ' ativa' : ''}`} aria-pressed={tipo === 'retirada'} onClick={() => setTipo('retirada')}>
-            <strong>Retirada</strong>
-            <small>Em uma das lojas</small>
+            <strong>{t('Retirada')}</strong>
+            <small>{t('Em uma das lojas')}</small>
           </button>
         )}
       </div>
 
       {tipo === 'entrega' && abertura.historico.enderecos.length > 0 && (
         <div class="enderecos-salvos">
-          <label class="campo">Usar um endereço salvo</label>
+          <label class="campo">{t('Usar um endereço salvo')}</label>
           {abertura.historico.enderecos.map((e, i) => (
             <button type="button" key={i} class={`endereco-salvo${escolhido === i ? ' ativa' : ''}`} aria-pressed={escolhido === i} onClick={() => usarEndereco(i)}>
               <strong>
@@ -213,12 +214,12 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
 
       {tipo === 'entrega' && (
         <form onSubmit={(e) => e.preventDefault()} noValidate>
-          {campo('nome', 'Nome completo', { autocomplete: 'name', maxLength: 120 })}
-          {campo('telefone', 'Telefone / WhatsApp', { type: 'tel', autocomplete: 'tel', maxLength: 30 })}
+          {campo('nome', t('Nome completo'), { autocomplete: 'name', maxLength: 120 })}
+          {campo('telefone', t('Telefone / WhatsApp'), { type: 'tel', autocomplete: 'tel', maxLength: 30 })}
           <div class="linha">
             <div>
               <label class="campo" for="f-cep">
-                CEP
+                {t('CEP')}
               </label>
               <input
                 class="entrada"
@@ -230,16 +231,16 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
                 onInput={(e) => mudarCep(e.currentTarget.value)}
               />
             </div>
-            <div class="estreito">{campo('estado', 'UF', { maxLength: 2, autocomplete: 'address-level1' })}</div>
+            <div class="estreito">{campo('estado', t('UF'), { maxLength: 2, autocomplete: 'address-level1' })}</div>
           </div>
-          {campo('cidade', 'Cidade', { autocomplete: 'address-level2', maxLength: 80 })}
-          {campo('bairro', 'Bairro', { maxLength: 80 })}
+          {campo('cidade', t('Cidade'), { autocomplete: 'address-level2', maxLength: 80 })}
+          {campo('bairro', t('Bairro'), { maxLength: 80 })}
           <div class="linha">
-            <div>{campo('rua', 'Rua', { autocomplete: 'address-line1', maxLength: 120 })}</div>
-            <div class="estreito">{campo('numero', 'Número', { maxLength: 20 })}</div>
+            <div>{campo('rua', t('Rua'), { autocomplete: 'address-line1', maxLength: 120 })}</div>
+            <div class="estreito">{campo('numero', t('Número'), { maxLength: 20 })}</div>
           </div>
-          {campo('complemento', 'Complemento (opcional)', { autocomplete: 'address-line2', maxLength: 80 })}
-          {campo('referencia', 'Ponto de referência (opcional)', { maxLength: 160 })}
+          {campo('complemento', t('Complemento (opcional)'), { autocomplete: 'address-line2', maxLength: 80 })}
+          {campo('referencia', t('Ponto de referência (opcional)'), { maxLength: 160 })}
         </form>
       )}
 
@@ -257,33 +258,33 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
         <>
           {naEntrega && (
             <>
-              <label class="campo">Como você vai pagar?</label>
-              <div class="opcoes tres" role="group" aria-label="Forma de pagamento">
-                {FORMAS.map((f) => (
+              <label class="campo">{t('Como você vai pagar?')}</label>
+              <div class="opcoes tres" role="group" aria-label={t('Forma de pagamento')}>
+                {formas().map((f) => (
                   <button type="button" key={f.forma} class={`opcao${forma === f.forma ? ' ativa' : ''}`} aria-pressed={forma === f.forma} onClick={() => setForma(f.forma)}>
                     <strong>{f.rotulo}</strong>
                   </button>
                 ))}
               </div>
-              <small class="dica">Você paga {tipo === 'entrega' ? 'ao receber o pedido' : 'na retirada'}.</small>
+              <small class="dica">{tipo === 'entrega' ? t('Você paga ao receber o pedido.') : t('Você paga na retirada.')}</small>
               {forma === 'dinheiro' && (
                 <>
                   <label class="campo" for="f-troco">
-                    Troco para quanto? (opcional)
+                    {t('Troco para quanto? (opcional)')}
                   </label>
                   <input
                     class="entrada"
                     id="f-troco"
                     inputMode="decimal"
                     maxLength={12}
-                    placeholder="Ex.: 100,00"
+                    placeholder={t('Ex.: 100,00')}
                     value={troco}
                     onInput={(e) => setTroco(e.currentTarget.value)}
                   />
                 </>
               )}
               <label class="campo" for="f-cpf">
-                CPF na nota (opcional)
+                {t('CPF na nota (opcional)')}
               </label>
               <input
                 class="entrada"
@@ -295,13 +296,13 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
                 value={cpf}
                 onInput={(e) => setCpf(formatarCpf(e.currentTarget.value))}
               />
-              <small class="dica">Para o seu CPF sair no cupom fiscal. Se não quiser, deixe em branco.</small>
+              <small class="dica">{t('Para o seu CPF sair no cupom fiscal. Se não quiser, deixe em branco.')}</small>
             </>
           )}
           {pedeEmail && (
             <>
               <label class="campo" for="f-email">
-                E-mail
+                {t('E-mail')}
               </label>
               <input
                 class="entrada"
@@ -313,31 +314,31 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
                 value={email}
                 onInput={(e) => setEmail(e.currentTarget.value)}
               />
-              <small class="dica">A loja envia a confirmação do pedido e do pagamento para este e-mail.</small>
+              <small class="dica">{t('A loja envia a confirmação do pedido e do pagamento para este e-mail.')}</small>
             </>
           )}
           <label class="campo" for="f-observacoes">
-            Observações (opcional)
+            {t('Observações (opcional)')}
           </label>
           <textarea
             class="entrada"
             id="f-observacoes"
             maxLength={500}
-            placeholder="Ex.: preciso para sábado, tem escada…"
+            placeholder={t('Ex.: preciso para sábado, tem escada…')}
             value={observacoes}
             onInput={(e) => setObservacoes(e.currentTarget.value)}
           />
           {comPreco && (
           <div class="totais">
             <div>
-              <span>Produtos</span>
+              <span>{t('Produtos')}</span>
               <span>{brl(subtotal)}</span>
             </div>
             {tipo === 'entrega' ? (
               <>
                 <div>
-                  <span>{frete?.titulo ?? 'Entrega'}</span>
-                  <span>{!frete ? 'informe o CEP' : frete.valor === null ? 'a combinar' : frete.valor === 0 ? 'Grátis' : brl(frete.valor)}</span>
+                  <span>{frete?.titulo ?? t('Entrega')}</span>
+                  <span>{!frete ? t('informe o CEP') : frete.valor === null ? t('a combinar') : frete.valor === 0 ? t('Grátis') : brl(frete.valor)}</span>
                 </div>
                 {frete?.prazo && (
                   <div class="dica">
@@ -347,12 +348,12 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
               </>
             ) : (
               <div>
-                <span>Retirada na loja</span>
-                <span>Grátis</span>
+                <span>{t('Retirada na loja')}</span>
+                <span>{t('Grátis')}</span>
               </div>
             )}
             <div class="total">
-              <span>Total</span>
+              <span>{t('Total')}</span>
               <span>{brl(subtotal + valorFrete)}</span>
             </div>
           </div>
@@ -368,23 +369,23 @@ export function Checkout({ abertura, sessao, subtotal, api, buscarCep, aoEnviar,
         <>
           <button type="button" class="botao primario largo" disabled={enviando} onClick={() => void enviar()}>
             {enviando
-              ? 'Enviando…'
+              ? t('Enviando…')
               : naEntrega
-                ? 'Enviar pedido para a loja'
+                ? t('Enviar pedido para a loja')
                 : pedidoNaLoja
-                  ? 'Fechar pedido e ir para o pagamento'
+                  ? t('Fechar pedido e ir para o pagamento')
                   : comPreco
-                    ? 'Enviar pedido para o atendente'
-                    : 'Enviar pedido de orçamento'}
+                    ? t('Enviar pedido para o atendente')
+                    : t('Enviar pedido de orçamento')}
           </button>
           <p class="dica" style={{ textAlign: 'center' }}>
             {naEntrega
-              ? 'O pedido vai direto para a loja. O atendente acompanha pelo WhatsApp.'
+              ? t('O pedido vai direto para a loja. O atendente acompanha pelo WhatsApp.')
               : pedidoNaLoja
-              ? 'Você paga no site da loja, com as formas de pagamento dela. O atendente acompanha pelo WhatsApp.'
+              ? t('Você paga no site da loja, com as formas de pagamento dela. O atendente acompanha pelo WhatsApp.')
               : comPreco
-                ? 'O pagamento é combinado com o atendente pelo WhatsApp.'
-                : 'O atendente envia os valores e o frete pela conversa.'}
+                ? t('O pagamento é combinado com o atendente pelo WhatsApp.')
+                : t('O atendente envia os valores e o frete pela conversa.')}
           </p>
         </>
       )}

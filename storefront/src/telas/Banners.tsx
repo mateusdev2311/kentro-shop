@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { t } from '../i18n';
 import type { Banner } from '../tipos';
 
 interface Props {
@@ -49,7 +50,7 @@ export function Banners({ banners, segundos, aoTocar }: Props) {
 
   if (!banners.length) return null;
   return (
-    <section class="banners" aria-roledescription="carrossel" aria-label="Destaques da loja">
+    <section class="banners" aria-roledescription={t('carrossel')} aria-label={t('Destaques da loja')}>
       <div class="banners-trilho" ref={trilho} onScroll={aoRolar} onPointerDown={pausar} onTouchStart={pausar}>
         {banners.map((b, i) => {
           const tocavel = !!(b.categoriaId || b.busca);
@@ -60,11 +61,11 @@ export function Banners({ banners, segundos, aoTocar }: Props) {
             </>
           );
           return tocavel ? (
-            <button type="button" class="banner" key={b.id} aria-label={b.titulo || 'Ver produtos'} onClick={() => aoTocar(b)}>
+            <button type="button" class="banner" key={b.id} aria-label={b.titulo || t('Ver produtos')} onClick={() => aoTocar(b)}>
               {conteudo}
             </button>
           ) : (
-            <div class="banner" key={b.id} role="group" aria-label={`${i + 1} de ${banners.length}`}>
+            <div class="banner" key={b.id} role="group" aria-label={t('{n} de {total}', { n: i + 1, total: banners.length })}>
               {conteudo}
             </div>
           );
@@ -77,7 +78,7 @@ export function Banners({ banners, segundos, aoTocar }: Props) {
               type="button"
               key={b.id}
               class={i === atual ? 'ativo' : ''}
-              aria-label={`Banner ${i + 1} de ${banners.length}`}
+              aria-label={t('Banner {n} de {total}', { n: i + 1, total: banners.length })}
               aria-current={i === atual ? 'true' : undefined}
               onClick={() => {
                 pausar();

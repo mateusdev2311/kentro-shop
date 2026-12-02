@@ -1,12 +1,15 @@
 import { brl } from '../formato';
+import { t } from '../i18n';
 import { precos } from '../precos';
 import type { PagamentoNaEntrega, Sessao } from '../tipos';
 
-const FORMAS: Record<PagamentoNaEntrega['forma'], string> = { dinheiro: 'Dinheiro', cartao: 'Cartão', pix: 'PIX' };
+const formas = (): Record<PagamentoNaEntrega['forma'], string> => ({ dinheiro: t('Dinheiro'), cartao: t('Cartão'), pix: t('PIX') });
 
 /** "Dinheiro na entrega (troco para R$ 100,00)". */
 function textoDoPagamento(p: PagamentoNaEntrega, tipo: 'entrega' | 'retirada'): string {
-  return `${FORMAS[p.forma]} na ${tipo}${p.trocoPara ? ` (troco para ${brl(p.trocoPara)})` : ''}`;
+  const forma = formas()[p.forma];
+  const base = tipo === 'entrega' ? t('{forma} na entrega', { forma }) : t('{forma} na retirada', { forma });
+  return p.trocoPara ? `${base} ${t('(troco para {valor})', { valor: brl(p.trocoPara) })}` : base;
 }
 
 export function Confirmado({ sessao }: { sessao: Sessao }) {
@@ -29,20 +32,26 @@ export function Confirmado({ sessao }: { sessao: Sessao }) {
         ✓
       </div>
       <h2 id="carrinho-titulo">
-        {pagar ? `Pedido nº ${sessao.pedido!.numero} criado!` : naLoja ? `Pedido nº ${naLoja} recebido pela loja!` : comPreco ? 'Pedido enviado!' : 'Pedido de orçamento enviado!'}
+        {pagar
+          ? t('Pedido nº {numero} criado!', { numero: sessao.pedido!.numero })
+          : naLoja
+            ? t('Pedido nº {numero} recebido pela loja!', { numero: naLoja })
+            : comPreco
+              ? t('Pedido enviado!')
+              : t('Pedido de orçamento enviado!')}
       </h2>
       <p>
         {pagar
-          ? 'Falta só o pagamento. Ele é feito no site da loja, com segurança; o atendente acompanha tudo pelo WhatsApp.'
+          ? t('Falta só o pagamento. Ele é feito no site da loja, com segurança; o atendente acompanha tudo pelo WhatsApp.')
           : naLoja
-            ? 'A loja já recebeu seu pedido e vai separar os produtos. O atendente acompanha tudo pelo WhatsApp.'
+            ? t('A loja já recebeu seu pedido e vai separar os produtos. O atendente acompanha tudo pelo WhatsApp.')
             : comPreco
-            ? 'Recebemos seu pedido. Um atendente vai conferir estoque, prazo e pagamento e confirmar tudo com você no WhatsApp.'
-            : 'Recebemos sua lista. Um atendente vai preparar os valores e o frete e enviar para você no WhatsApp.'}
+            ? t('Recebemos seu pedido. Um atendente vai conferir estoque, prazo e pagamento e confirmar tudo com você no WhatsApp.')
+            : t('Recebemos sua lista. Um atendente vai preparar os valores e o frete e enviar para você no WhatsApp.')}
       </p>
       {pagar && (
         <a class="botao primario largo pagar" href={pagar} target="_blank" rel="noopener">
-          Pagar o pedido
+          {t('Pagar o pedido')}
         </a>
       )}
       <div class="resumo-lista">
@@ -57,14 +66,14 @@ export function Confirmado({ sessao }: { sessao: Sessao }) {
         ))}
         {comPreco && c?.tipo === 'entrega' && (
           <div>
-            <span>Entrega</span>
-            <span>{frete === null ? 'a combinar' : frete === 0 ? 'Grátis' : brl(frete)}</span>
+            <span>{t('Entrega')}</span>
+            <span>{frete === null ? t('a combinar') : frete === 0 ? t('Grátis') : brl(frete)}</span>
           </div>
         )}
         {comPreco && (
           <div>
             <span>
-              <strong>Total</strong>
+              <strong>{t('Total')}</strong>
             </span>
             <span>
               <strong>{brl(sessao.totais.total)}</strong>
@@ -73,18 +82,18 @@ export function Confirmado({ sessao }: { sessao: Sessao }) {
         )}
         {destino && (
           <div>
-            <span>{c?.tipo === 'entrega' ? 'Entregar em' : 'Retirar em'}</span>
+            <span>{c?.tipo === 'entrega' ? t('Entregar em') : t('Retirar em')}</span>
             <span style={{ textAlign: 'right' }}>{destino}</span>
           </div>
         )}
         {c?.pagamento && (
           <div>
-            <span>Pagamento</span>
+            <span>{t('Pagamento')}</span>
             <span style={{ textAlign: 'right' }}>{textoDoPagamento(c.pagamento, c.tipo)}</span>
           </div>
         )}
       </div>
-      <p style={{ marginTop: '16px' }}>Você já pode voltar para a conversa no WhatsApp.</p>
+      <p style={{ marginTop: '16px' }}>{t('Você já pode voltar para a conversa no WhatsApp.')}</p>
     </div>
   );
 }

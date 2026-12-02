@@ -1,6 +1,7 @@
 import { Categoria, Pagina, Produto } from '../../contratos/modelo';
 import { Conector, CtxConector, FiltroProdutos } from '../nucleo/conector';
 import { CredencialInvalida } from '../nucleo/erros';
+import { textoDeBuscaEs } from './espanhol/aplicar';
 import { NICHO_PADRAO, NICHOS, nichoDe, produtoDemo, produtoPublico } from './nichos';
 
 // Conector com catálogos de exemplo (produtos fictícios), um por ramo de loja: revestimentos, farmácia, pet shop
@@ -63,7 +64,8 @@ export const conectorDemonstracao: Conector = {
     const palavras = semAcento(filtro.busca ?? '').split(/\s+/).filter(Boolean);
     const filtrados = nichoDoCtx(ctx).produtos.filter((p) => {
       if (filtro.categoriaId && !p.categoriaIds.includes(filtro.categoriaId)) return false;
-      const texto = semAcento([p.nome, p.sku, p.descricaoCurta ?? '', ...p.variacoes.map((v) => v.nome)].join(' '));
+      // Também os textos em espanhol: o link da demonstração em espanhol busca "alimento" e acha a ração.
+      const texto = semAcento([p.nome, p.sku, p.descricaoCurta ?? '', ...p.variacoes.map((v) => v.nome), textoDeBuscaEs(p.sku)].join(' '));
       return palavras.every((palavra) => texto.includes(palavra));
     });
     const inicio = (filtro.pagina - 1) * filtro.porPagina;

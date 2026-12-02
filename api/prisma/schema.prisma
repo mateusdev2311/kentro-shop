@@ -264,6 +264,8 @@ model Sessao {
   mostrarPrecos Boolean?     @map("mostrar_precos")
   /// Demonstração: ramo de loja do link (farmácia, pet shop...). null = o padrão da loja.
   nicho         String?
+  /// Idioma do catálogo do link: "es" (link de demonstração em espanhol). null = português.
+  idioma        String?
   /// Pedido criado na plataforma ao finalizar (modo criar_pedido): { idExterno, numero, url, status }.
   pedido        Json?
   /// Relatórios: quem gerou o primeiro link do atendimento — atendente (painel), ia (assistente) ou ura (automação).

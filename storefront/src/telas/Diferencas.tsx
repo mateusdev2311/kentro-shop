@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { ehErroDaApi } from '../api';
 import { brl } from '../formato';
+import { t, traduzirMensagemDaApi } from '../i18n';
 import type { Diferenca } from '../tipos';
 
 interface Props {
@@ -20,21 +21,21 @@ export function Diferencas({ diferencas, aoConfirmar, aoVoltar }: Props) {
     try {
       await aoConfirmar();
     } catch (e) {
-      setErro(ehErroDaApi(e) ? e.mensagem : 'Não foi possível enviar. Tente de novo.');
+      setErro(ehErroDaApi(e) ? traduzirMensagemDaApi(e.mensagem) : t('Não foi possível enviar. Tente de novo.'));
       setEnviando(false);
     }
   }
 
   return (
     <div class="carrinho">
-      <h2 id="carrinho-titulo">Alguns itens mudaram</h2>
-      <p class="dica">Os preços ou o estoque mudaram desde que você montou o carrinho. Confira antes de enviar:</p>
+      <h2 id="carrinho-titulo">{t('Alguns itens mudaram')}</h2>
+      <p class="dica">{t('Os preços ou o estoque mudaram desde que você montou o carrinho. Confira antes de enviar:')}</p>
       <ul class="diferencas">
         {diferencas.map((d) => (
           <li key={d.sku}>
             <strong>{d.nome}</strong>
             {d.depois === null ? (
-              <span>Saiu do carrinho: não está mais disponível.</span>
+              <span>{t('Saiu do carrinho: não está mais disponível.')}</span>
             ) : (
               <>
                 {d.antes.preco !== undefined && d.depois.preco !== undefined && d.antes.preco !== d.depois.preco && (
@@ -43,9 +44,7 @@ export function Diferencas({ diferencas, aoConfirmar, aoVoltar }: Props) {
                   </span>
                 )}
                 {d.antes.quantidade !== d.depois.quantidade && (
-                  <span>
-                    Quantidade: {d.antes.quantidade} → {d.depois.quantidade}
-                  </span>
+                  <span>{t('Quantidade: {antes} → {depois}', { antes: d.antes.quantidade, depois: d.depois.quantidade })}</span>
                 )}
               </>
             )}
@@ -58,10 +57,10 @@ export function Diferencas({ diferencas, aoConfirmar, aoVoltar }: Props) {
         </div>
       )}
       <button type="button" class="botao primario largo" disabled={enviando} onClick={() => void confirmar()}>
-        {enviando ? 'Enviando…' : 'Confirmar e enviar'}
+        {enviando ? t('Enviando…') : t('Confirmar e enviar')}
       </button>
       <button type="button" class="botao largo" style={{ marginTop: '10px' }} onClick={aoVoltar}>
-        Voltar ao carrinho
+        {t('Voltar ao carrinho')}
       </button>
     </div>
   );

@@ -13,6 +13,7 @@ import { Conector } from './conectores/nucleo/conector';
 import { ABRIR_FTP, AbrirFtp, abrirFtpPadrao } from './conectores/nucleo/ftp';
 import { ExtensaoController } from './arquivos-extensao/extensao.controller';
 import { DemoImagensController } from './conectores/demonstracao/demo-imagens.controller';
+import { DemonstracaoPublicaModule } from './demonstracao-publica/demonstracao-publica.module';
 import { IntegracoesModule } from './integracoes/integracoes.module';
 import { OPCOES_SINCRONIZACAO } from './integracoes/sincronizacao.service';
 import { LojasModule } from './lojas/lojas.module';
@@ -53,7 +54,7 @@ export class AppModule {
           { name: 'registro', limit: 5, ttl: 3_600_000 },
           { name: 'publico', limit: 120, ttl: 60_000 },
         ]),
-        ConectoresModule.com(opcoes.conectores ?? conectoresPadrao(config)), ConfigLojaModule, LojasModule, AdminModule, IntegracoesModule, CatalogoModule, SessoesModule, ConfiguracoesModule, McpModule, WhatsappMetaModule, AutomacaoModule, RelatoriosModule, TotensModule],
+        ConectoresModule.com(opcoes.conectores ?? conectoresPadrao(config)), ConfigLojaModule, LojasModule, AdminModule, IntegracoesModule, CatalogoModule, SessoesModule, ConfiguracoesModule, McpModule, WhatsappMetaModule, AutomacaoModule, RelatoriosModule, TotensModule, DemonstracaoPublicaModule],
       providers: [
         { provide: CONFIG_APP, useValue: config },
         { provide: ENVIO_AVISO, useValue: opcoes.envioAviso ?? enviarAvisoHttp },

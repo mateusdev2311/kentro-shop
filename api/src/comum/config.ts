@@ -12,6 +12,11 @@ export interface ConfigApp {
   dirPublic: string;
   /** App de parceiro da Nuvemshop (OAuth). null = a plataforma não aparece na integração. */
   nuvemshop: { appId: string; clientSecret: string } | null;
+  /**
+   * Links públicos de demonstração (/demo/<ramo> e /demo/es/<ramo>), usados no botão dos cartões de campanhas:
+   * abrem o catálogo desta loja (que usa o conector de demonstração). null = os links dizem que não está disponível.
+   */
+  demonstracao: { lojaId: string } | null;
 }
 
 const OBRIGATORIAS = ['DATABASE_URL', 'CHAVE_MESTRA_CRIPTO', 'TOKEN_SUPERADMIN', 'URL_PUBLICA'] as const;
@@ -39,6 +44,7 @@ export function lerConfig(env: NodeJS.ProcessEnv): ConfigApp {
     dirExtensao: env.DIR_EXTENSAO || path.join(dist, 'extensao'),
     dirPublic: env.DIR_PUBLIC || path.join(dist, 'public'),
     nuvemshop: lerNuvemshop(env),
+    demonstracao: lerDemonstracao(env),
   };
 }
 
@@ -51,4 +57,14 @@ function lerNuvemshop(env: NodeJS.ProcessEnv): ConfigApp['nuvemshop'] {
     throw new Error('Para a Nuvemshop, defina NUVEMSHOP_APP_ID (número) e NUVEMSHOP_CLIENT_SECRET juntos.');
   }
   return { appId, clientSecret };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** DEMO_LOJA_ID: id da loja de demonstração. Sem ele, sem links públicos de demonstração. */
+function lerDemonstracao(env: NodeJS.ProcessEnv): ConfigApp['demonstracao'] {
+  const lojaId = env.DEMO_LOJA_ID?.trim() ?? '';
+  if (!lojaId) return null;
+  if (!UUID.test(lojaId)) throw new Error('DEMO_LOJA_ID precisa ser o id (UUID) da loja de demonstração.');
+  return { lojaId: lojaId.toLowerCase() };
 }

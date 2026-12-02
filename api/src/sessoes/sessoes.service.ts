@@ -4,6 +4,7 @@ import { Prisma, Sessao as SessaoBanco } from '@prisma/client';
 import { ConfigApp, CONFIG_APP } from '../comum/config';
 import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
+import { Idioma, idiomaDe, itemNoIdioma } from '../conectores/demonstracao/espanhol/aplicar';
 import { ConfigLojaService, LojaRetirada } from '../config-loja/config-loja.service';
 import { ImpressaoTotem, impressaoDo } from '../totens/dto';
 import { calcularTotais, resumoDoPedido } from './calculo';
@@ -53,6 +54,8 @@ export interface OpcoesDoLink {
   mostrarPrecos?: boolean;
   /** Demonstração: ramo de loja do link (validado no controller). */
   nicho?: string;
+  /** Link de demonstração em espanhol: o catálogo e os produtos de exemplo saem em espanhol. */
+  idioma?: Idioma;
 }
 
 /** Filtro sem campos vazios; nada sobrando = sem filtro. */
@@ -157,6 +160,7 @@ export class SessoesService {
         restrito: montado?.restrito ?? true,
         mostrarPrecos: montado?.mostrarPrecos ?? null,
         nicho: montado?.nicho ?? null,
+        idioma: montado?.idioma === 'es' ? 'es' : null,
         ...origemDoLink(autor, atendente),
         eventos: { create: { tipo: 'link', texto: textoDoLink(autor, atendente), autor } },
       },
@@ -294,9 +298,10 @@ export class SessoesService {
       },
     });
     const s = vista ? { ...lida, token: vista.token, filtro: vista.filtro, restrito: vista.restrito, mostrarPrecos: vista.mostrarPrecos, nicho: vista.nicho } : lida;
+    const idioma = idiomaDe(lida.idioma);
     const itens: ItemPublico[] = s.itens.map((i) => {
       const precoUnitario = Number(i.precoUnitario);
-      return {
+      return itemNoIdioma({
         produtoId: i.produtoId,
         variacaoId: i.variacaoId || null,
         sku: i.sku,
@@ -308,7 +313,7 @@ export class SessoesService {
         quantidade: i.quantidade,
         subtotal: Math.round(precoUnitario * i.quantidade * 100) / 100,
         m2: i.m2,
-      };
+      }, idioma);
     });
     const cliente = s.cliente as unknown as Cliente;
     const checkout = (s.checkout as unknown as Checkout | null) ?? null;
@@ -334,6 +339,7 @@ export class SessoesService {
       restrito: s.restrito,
       mostrarPrecos: s.mostrarPrecos,
       nicho: s.nicho,
+      idioma,
       pedido,
       // Os outros links que gravam neste mesmo carrinho (sem o atual), do mais novo para o mais antigo.
       linksAnteriores: [{ token: lida.token, filtro: lida.filtro, restrito: lida.restrito }, ...lida.links]

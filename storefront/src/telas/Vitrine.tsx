@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { brl, unidade } from '../formato';
+import { t } from '../i18n';
 import { precos } from '../precos';
 import type { Produto } from '../tipos';
 import { classeDoSelo, faixaDePreco, Imagem, PrecoDe, produtoVendavel } from './comum';
@@ -19,11 +20,11 @@ interface Props {
 
 export function Vitrine({ produtos, noCarrinho, aoAbrir, temMais, carregando, erro, aoCarregarMais, layout = 'grade', noTotem = false }: Props) {
   if (!produtos.length) {
-    if (carregando) return <p class="carregando">Carregando produtos…</p>;
+    if (carregando) return <p class="carregando">{t('Carregando produtos…')}</p>;
     if (erro) return <p class="vazio">{erro}</p>;
     return (
       <p class="vazio">
-        Nenhum produto encontrado. {noTotem ? 'Tente outra palavra ou peça ajuda a um atendente.' : 'Tente outra palavra ou fale com a gente no WhatsApp.'}
+        {t('Nenhum produto encontrado.')} {noTotem ? t('Tente outra palavra ou peça ajuda a um atendente.') : t('Tente outra palavra ou fale com a gente no WhatsApp.')}
       </p>
     );
   }
@@ -84,7 +85,7 @@ export function CompreTambem({
     <section class="compre-tambem" aria-labelledby="compre-tambem-titulo">
       {produtos.length > 0 && (
         <>
-          <h2 id="compre-tambem-titulo">Compre também</h2>
+          <h2 id="compre-tambem-titulo">{t('Compre também')}</h2>
           <div class={layout === 'lista' ? 'grade lista' : 'grade'}>
             {produtos.map((p) => (
               <Cartao key={p.id} produto={p} quantidade={noCarrinho(p.id)} aoAbrir={aoAbrir} />
@@ -94,7 +95,7 @@ export function CompreTambem({
       )}
       <div class="ver-todos">
         <button type="button" class="botao" onClick={aoVerTodos}>
-          Ver todos os produtos
+          {t('Ver todos os produtos')}
         </button>
       </div>
     </section>
@@ -114,20 +115,20 @@ function Cartao({ produto: p, quantidade, aoAbrir }: { produto: Produto; quantid
       </div>
       <div class="produto-info">
         <span class="produto-nome">{p.nome}</span>
-        <span class="produto-m2">{m2 && comPreco ? `${brl(f.valor / m2)} o m²` : `Vendido por ${unidade(p.unidade, 1)}`}</span>
+        <span class="produto-m2">{m2 && comPreco ? t('{preco} o m²', { preco: brl(f.valor / m2) }) : t('Vendido por {unidade}', { unidade: unidade(p.unidade, 1) })}</span>
         <div class="preco">
           {comPreco && f.de > 0 && <PrecoDe de={f.de} por={f.valor} />}
           {comPreco ? (
             <div class="preco-por">
-              {f.aPartir && <small>a partir de </small>}
-              {f.de > 0 && <small>por </small>}
+              {f.aPartir && <small>{t('a partir de')} </small>}
+              {f.de > 0 && <small>{t('por')} </small>}
               {brl(f.valor)} <small>/{unidade(p.unidade, 1)}</small>
             </div>
           ) : (
-            <div class="sob-consulta">Preço sob consulta</div>
+            <div class="sob-consulta">{t('Preço sob consulta')}</div>
           )}
-          {!produtoVendavel(p) && <div class="esgotado">Indisponível no momento</div>}
-          {quantidade > 0 && <div class="no-carrinho">✓ {quantidade} no carrinho</div>}
+          {!produtoVendavel(p) && <div class="esgotado">{t('Indisponível no momento')}</div>}
+          {quantidade > 0 && <div class="no-carrinho">✓ {t('{n} no carrinho', { n: quantidade })}</div>}
         </div>
       </div>
     </button>
@@ -148,7 +149,7 @@ function Sentinela({ carregando, aoVer }: { carregando: boolean; aoVer: () => vo
   return (
     <div class="mais" ref={alvo}>
       <button type="button" class="botao" disabled={carregando} onClick={aoVer}>
-        {carregando ? 'Carregando…' : 'Ver mais produtos'}
+        {carregando ? t('Carregando…') : t('Ver mais produtos')}
       </button>
     </div>
   );

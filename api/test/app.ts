@@ -20,6 +20,7 @@ export function configDeTeste(sobrescrever: Partial<ConfigApp> = {}): ConfigApp 
     dirExtensao: path.join(__dirname, '..', '..', 'extension'),
     dirPublic: path.join(__dirname, 'fixtures', 'public'),
     nuvemshop: null,
+    demonstracao: null,
     ...sobrescrever,
   };
 }

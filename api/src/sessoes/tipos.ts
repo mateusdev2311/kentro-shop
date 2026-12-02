@@ -95,6 +95,8 @@ export interface SessaoCompleta {
   mostrarPrecos: boolean | null;
   /** Demonstração: ramo de loja do link (null = o padrão da loja). */
   nicho: string | null;
+  /** Idioma do catálogo do link ("es" só no link de demonstração em espanhol). */
+  idioma: 'pt' | 'es';
   /** Pedido criado na loja ao finalizar (modo "criar pedido"); null = o atendente fecha a venda. */
   pedido: PedidoNaLoja | null;
   /** Outros links ainda válidos que gravam neste mesmo carrinho (cada um com a sua vitrine). */

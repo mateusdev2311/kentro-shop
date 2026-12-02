@@ -28,4 +28,15 @@ export class DemoImagensController {
   banner(@Param('arquivo') arquivo: string, @Res() res: Response): void {
     enviar(res, svgDoBannerDemo(arquivo));
   }
+
+  // Link da demonstração em espanhol: os mesmos desenhos, com o texto em espanhol.
+  @Get('imagens/es/:arquivo')
+  imagemEs(@Param('arquivo') arquivo: string, @Res() res: Response): void {
+    enviar(res, svgDaImagem(arquivo, 'es'));
+  }
+
+  @Get('banners/es/:arquivo')
+  bannerEs(@Param('arquivo') arquivo: string, @Res() res: Response): void {
+    enviar(res, svgDoBannerDemo(arquivo, 'es'));
+  }
 }

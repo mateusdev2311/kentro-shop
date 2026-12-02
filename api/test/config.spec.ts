@@ -39,4 +39,20 @@ describe('lerConfig', () => {
   it('decodifica a chave mestra para 32 bytes', () => {
     expect(lerConfig(envValido()).chaveMestra.length).toBe(32);
   });
+
+  describe('demonstração pública', () => {
+    const ID = '6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b';
+
+    it('fica desligada sem DEMO_LOJA_ID', () => {
+      expect(lerConfig(envValido()).demonstracao).toBeNull();
+    });
+
+    it('lê o id da loja (em minúsculas)', () => {
+      expect(lerConfig(envValido({ DEMO_LOJA_ID: ID.toUpperCase() })).demonstracao).toEqual({ lojaId: ID });
+    });
+
+    it('recusa id que não é UUID', () => {
+      expect(() => lerConfig(envValido({ DEMO_LOJA_ID: 'loja-demo' }))).toThrow(/DEMO_LOJA_ID/);
+    });
+  });
 });

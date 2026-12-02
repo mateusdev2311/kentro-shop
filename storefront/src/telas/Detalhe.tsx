@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Api } from '../api';
 import type { Carrinho } from '../carrinho';
 import { adicionado, brl, caixasParaArea, num, quantidadeSugerida, unidade } from '../formato';
+import { t } from '../i18n';
 import { precos } from '../precos';
 import type { Produto, Variacao } from '../tipos';
 import { Imagem, PrecoDe, primeiraVariacao, produtoVendavel, vendavel } from './comum';
@@ -68,9 +69,13 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
   function adicionar() {
     if (!podeComprar) return;
     carrinho.alterar(produto.id, variacao?.id ?? null, jaNoCarrinho + quantidade);
-    const texto = `${quantidade} ${unidade(produto.unidade, quantidade)} ${adicionado(produto.unidade, quantidade)} ao carrinho`;
+    const texto = t('{quantidade} {unidade} {adicionado} ao carrinho', {
+      quantidade,
+      unidade: unidade(produto.unidade, quantidade),
+      adicionado: adicionado(produto.unidade, quantidade),
+    });
     if (sugestoes.length && compreJunto.current) {
-      aviso(`${texto}. Veja o que combina.`);
+      aviso(t('{texto}. Veja o que combina.', { texto }));
       compreJunto.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     } else {
       aviso(texto);
@@ -82,7 +87,7 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
     const q = quantidadeSugerida(m2Total, s.produto.regras?.rendimentoM2);
     const atual = carrinho.quantidade(s.produto.id, s.variacao?.id);
     carrinho.alterar(s.produto.id, s.variacao?.id ?? null, atual + q);
-    aviso(`${q} ${unidade(s.produto.unidade, q)} de ${s.produto.nome} no carrinho`);
+    aviso(t('{quantidade} {unidade} de {nome} no carrinho', { quantidade: q, unidade: unidade(s.produto.unidade, q), nome: s.produto.nome }));
   }
 
   return (
@@ -92,13 +97,13 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
           <Imagem src={imagem} nome={produto.nome} carregarDepois={false} />
         </div>
         <div>
-          <span class="sku">Cód. {fonte.sku}</span>
+          <span class="sku">{t('Cód. {sku}', { sku: fonte.sku })}</span>
           <h2 id="produto-nome">{produto.nome}</h2>
           {comPreco ? (
             <div class="preco">
               {deAntes > 0 && <PrecoDe de={deAntes} por={fonte.preco} />}
               <div class="preco-por">
-                {deAntes > 0 && <small>por </small>}
+                {deAntes > 0 && <small>{t('por')} </small>}
                 {brl(fonte.preco)}{' '}
                 <small>
                   /{unidade(produto.unidade, 1)}
@@ -107,7 +112,7 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
               </div>
             </div>
           ) : (
-            <div class="sob-consulta">Preço sob consulta · vendido por {unidade(produto.unidade, 1)}</div>
+            <div class="sob-consulta">{t('Preço sob consulta · vendido por {unidade}', { unidade: unidade(produto.unidade, 1) })}</div>
           )}
           <Estoque disponivel={podeComprar} estoque={fonte.estoque} unidadeSigla={produto.unidade} />
           {produto.descricao && <p class="descricao">{produto.descricao}</p>}
@@ -115,9 +120,9 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
           {produto.variacoes.length > 0 && (
             <>
               <label class="campo">
-                {produto.atributosVariacao?.join(' / ') || 'Opção'}: {variacao?.nome}
+                {produto.atributosVariacao?.join(' / ') || t('Opção')}: {variacao?.nome}
               </label>
-              <div class="variacoes" role="group" aria-label="Opções">
+              <div class="variacoes" role="group" aria-label={t('Opções')}>
                 {produto.variacoes.map((v) => (
                   <button
                     type="button"
@@ -137,30 +142,30 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
 
           {m2PorUnidade > 0 && (
             <div class="calculadora">
-              <strong>Quantas {unidade(produto.unidade, 2)} eu preciso?</strong>
+              <strong>{t('Quantas {unidades} eu preciso?', { unidades: unidade(produto.unidade, 2) })}</strong>
               <div class="linha">
                 <input
                   class="entrada"
                   type="text"
                   inputMode="decimal"
-                  placeholder="Área em m²"
-                  aria-label="Área em m²"
+                  placeholder={t('Área em m²')}
+                  aria-label={t('Área em m²')}
                   value={area}
                   onInput={(e) => calcular(e.currentTarget.value, perda)}
                 />
                 <label>
-                  <input type="checkbox" checked={perda} onChange={(e) => calcular(area, e.currentTarget.checked)} /> +10% de perda
+                  <input type="checkbox" checked={perda} onChange={(e) => calcular(area, e.currentTarget.checked)} /> {t('+10% de perda')}
                 </label>
               </div>
               <small>
-                {quantidade} {unidade(produto.unidade, quantidade)} cobrem {num(m2Total)} m².
+                {t('{quantidade} {unidade} cobrem {m2} m².', { quantidade, unidade: unidade(produto.unidade, quantidade), m2: num(m2Total) })}
               </small>
             </div>
           )}
 
           <div class="comprar">
             <div class="quantidade">
-              <button type="button" aria-label="Diminuir" onClick={() => setQuantidade((q) => limitar(q - 1))}>
+              <button type="button" aria-label={t('Diminuir')} onClick={() => setQuantidade((q) => limitar(q - 1))}>
                 −
               </button>
               <input
@@ -168,16 +173,16 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
                 inputMode="numeric"
                 min={1}
                 max={MAX}
-                aria-label="Quantidade"
+                aria-label={t('Quantidade')}
                 value={quantidade}
                 onChange={(e) => setQuantidade(limitar(Number(e.currentTarget.value)))}
               />
-              <button type="button" aria-label="Aumentar" onClick={() => setQuantidade((q) => limitar(q + 1))}>
+              <button type="button" aria-label={t('Aumentar')} onClick={() => setQuantidade((q) => limitar(q + 1))}>
                 +
               </button>
             </div>
             <button type="button" class="botao primario" disabled={!podeComprar} onClick={adicionar}>
-              {podeComprar ? 'Adicionar' : 'Indisponível'}
+              {podeComprar ? t('Adicionar') : t('Indisponível')}
             </button>
           </div>
           {comPreco && (
@@ -187,11 +192,11 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
           )}
           {jaNoCarrinho > 0 && (
             <div class="total-linha">
-              Você já tem{' '}
+              {t('Você já tem')}{' '}
               <strong>
                 {jaNoCarrinho} {unidade(produto.unidade, jaNoCarrinho)}
               </strong>{' '}
-              deste item no carrinho.
+              {t('deste item no carrinho.')}
             </div>
           )}
         </div>
@@ -199,8 +204,8 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
 
       {sugestoes.length > 0 && (
         <div class="compre-junto" ref={compreJunto}>
-          <h3>Compre junto</h3>
-          <p>O que normalmente vai junto com este produto.</p>
+          <h3>{t('Compre junto')}</h3>
+          <p>{t('O que normalmente vai junto com este produto.')}</p>
           {sugestoes.map((s, i) => {
             const q = quantidadeSugerida(m2Total, s.produto.regras?.rendimentoM2);
             const preco = (s.variacao ?? s.produto).preco;
@@ -213,13 +218,13 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
                 <div class="texto">
                   <strong>{s.produto.nome}</strong>
                   <small>
-                    {porMetragem ? `Para ${num(m2Total)} m²: ` : 'Sugestão: '}
+                    {porMetragem ? `${t('Para {m2} m²:', { m2: num(m2Total) })} ` : `${t('Sugestão:')} `}
                     {q} {unidade(s.produto.unidade, q)}
                   </small>
                   {s.produto.variacoes.length > 0 && (
                     <select
                       class="entrada"
-                      aria-label={`Opção de ${s.produto.nome}`}
+                      aria-label={t('Opção de {nome}', { nome: s.produto.nome })}
                       value={s.variacao?.id}
                       onChange={(e) => {
                         const id = e.currentTarget.value;
@@ -234,8 +239,8 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
                     </select>
                   )}
                 </div>
-                <button type="button" class="botao" aria-label={`Adicionar ${s.produto.nome}`} onClick={() => adicionarSugestao(s)}>
-                  {comPreco ? `+ ${brl(preco)}` : '+ Adicionar'}
+                <button type="button" class="botao" aria-label={t('Adicionar {nome}', { nome: s.produto.nome })} onClick={() => adicionarSugestao(s)}>
+                  {comPreco ? `+ ${brl(preco)}` : t('+ Adicionar')}
                 </button>
               </div>
             );
@@ -247,13 +252,13 @@ export function Detalhe({ produto, api, carrinho, aviso, fechar }: Props) {
 }
 
 function Estoque({ disponivel, estoque, unidadeSigla }: { disponivel: boolean; estoque: number | null; unidadeSigla: string }) {
-  if (!disponivel) return <div class="estoque fora">Indisponível no momento</div>;
+  if (!disponivel) return <div class="estoque fora">{t('Indisponível no momento')}</div>;
   if (estoque !== null && estoque <= 10) {
     return (
       <div class="estoque baixo">
-        Últimas {estoque} {unidade(unidadeSigla, estoque)}
+        {t('Últimas {quantidade} {unidade}', { quantidade: estoque, unidade: unidade(unidadeSigla, estoque) })}
       </div>
     );
   }
-  return <div class="estoque">Em estoque</div>;
+  return <div class="estoque">{t('Em estoque')}</div>;
 }

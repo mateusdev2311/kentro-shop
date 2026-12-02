@@ -2,7 +2,8 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseFilte
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { CatalogoService } from '../catalogo/catalogo.service';
 import { ConfigLojaService, Tema } from '../config-loja/config-loja.service';
-import { nichoDe } from '../conectores/demonstracao/nichos';
+import { categoriaNoIdioma, Idioma, idiomaDe, produtoNoIdioma, traducaoDoNicho } from '../conectores/demonstracao/espanhol/aplicar';
+import { nichoDe, produtoDemo } from '../conectores/demonstracao/nichos';
 import { FiltroErrosConector } from '../conectores/nucleo/filtro';
 import { NaoEncontrado } from '../conectores/nucleo/erros';
 import { Produto } from '../contratos/modelo';
@@ -20,28 +21,36 @@ import { RequisicaoDoCliente, TokenSessaoGuard } from './token-sessao.guard';
 const filtroDoLink = (req: RequisicaoDoCliente) => (req.sessao.filtro as unknown as FiltroLink | null) ?? null;
 /** Demonstração: ramo de loja do link (null = o padrão da loja, sem trocar a aparência). */
 const nichoDoLink = (req: RequisicaoDoCliente) => req.sessao.nicho ?? null;
+const idiomaDoLink = (req: RequisicaoDoCliente) => idiomaDe(req.sessao.idioma);
+/** Link de demonstração em espanhol: produtos de exemplo com os textos em espanhol. Fora dele, nada muda. */
+const noIdioma = (req: RequisicaoDoCliente) => {
+  const idioma = idiomaDoLink(req);
+  return (p: Produto) => (idioma === 'pt' ? p : produtoNoIdioma(p, idioma, produtoDemo(p.id)?.regras?.selo));
+};
 
 /**
  * Link da demonstração de um ramo específico: o catálogo se apresenta como a loja fictícia daquele ramo (nome,
  * cores, faixa de boas-vindas, banners e vitrine), por cima do tema da loja. Fonte, cantos e layout continuam os dela.
  */
-function temaDoNicho(tema: Tema, id: string): Tema {
+function temaDoNicho(tema: Tema, id: string, idioma: Idioma = 'pt'): Tema {
   const nicho = nichoDe(id);
+  const es = idioma === 'es' ? traducaoDoNicho(nicho.id) : undefined;
+  const textos = es?.loja ?? nicho.loja;
   return {
     ...tema,
-    nome: nicho.loja.nome,
+    nome: textos.nome,
     corPrimaria: nicho.loja.corPrimaria,
     corTopo: nicho.loja.corTopo,
     logoUrl: undefined,
     destaque: true,
-    tituloDestaque: nicho.loja.tituloDestaque,
-    boasVindas: nicho.loja.boasVindas,
+    tituloDestaque: textos.tituloDestaque,
+    boasVindas: textos.boasVindas,
     banners: nicho.banners.map((b, i) => ({
       id: `demo-${nicho.id}-${i + 1}`,
-      url: `/demo/banners/${nicho.id}-${i + 1}.svg`,
+      url: `/demo/banners/${es ? 'es/' : ''}${nicho.id}-${i + 1}.svg`,
       ...(b.categoriaId ? { categoriaId: b.categoriaId } : {}),
     })),
-    vitrineTitulo: nicho.loja.vitrineTitulo,
+    vitrineTitulo: textos.vitrineTitulo,
     vitrineProdutos: nicho.loja.vitrineProdutos,
   };
 }
@@ -105,7 +114,8 @@ export class CatalogoPublicoController {
       filtro: sessao.filtro,
       restrito: false,
       mostrarPrecos,
-      tema: sessao.nicho ? temaDoNicho(config.tema, sessao.nicho) : config.tema,
+      tema: sessao.nicho ? temaDoNicho(config.tema, sessao.nicho, idiomaDoLink(req)) : config.tema,
+      idioma: idiomaDoLink(req),
       entrega: config.entrega,
       retirada: { habilitada: config.retirada.habilitada, lojas: config.retirada.habilitada ? config.lojasRetirada : [] },
       frete: mostrarPrecos ? config.frete : { regra: 'a_combinar' },
@@ -120,7 +130,8 @@ export class CatalogoPublicoController {
   async categorias(@Req() req: RequisicaoDoCliente) {
     const [categorias, config] = await Promise.all([this.catalogo.listarCategorias(req.sessao.lojaId, nichoDoLink(req)), this.configLoja.obter(req.sessao.lojaId)]);
     const ocultas = new Set(config.categoriasOcultas);
-    return categorias.filter((c) => !ocultas.has(c.id));
+    const idioma = idiomaDoLink(req);
+    return categorias.filter((c) => !ocultas.has(c.id)).map((c) => categoriaNoIdioma(c, idioma));
   }
 
   /** `selecao=1` aplica o filtro do link (vitrine inicial "Separados para você"); sem ele, o catálogo todo. */
@@ -148,7 +159,7 @@ export class CatalogoPublicoController {
       const achados = ids.map((id) => mapa.get(id) ?? null);
       const palavras = termo ? semAcento(termo).split(/\s+/) : [];
       const itens = achados.filter((p): p is Produto => !!p && visivel(p) && palavras.every((w) => semAcento(`${p.nome} ${p.sku}`).includes(w)));
-      const pagina = { itens, pagina: numero, porPagina: Math.max(itens.length, 1), total: itens.length, temMais: false };
+      const pagina = { itens: itens.map(noIdioma(req)), pagina: numero, porPagina: Math.max(itens.length, 1), total: itens.length, temMais: false };
       return mostrar ? pagina : paginaSemPreco(pagina);
     }
 
@@ -161,7 +172,7 @@ export class CatalogoPublicoController {
       },
       nichoDoLink(req),
     );
-    const visiveis = ocultas.size ? { ...lista, itens: lista.itens.filter(visivel) } : lista;
+    const visiveis = { ...lista, itens: (ocultas.size ? lista.itens.filter(visivel) : lista.itens).map(noIdioma(req)) };
     return mostrar ? visiveis : paginaSemPreco(visiveis);
   }
 
@@ -170,7 +181,8 @@ export class CatalogoPublicoController {
     const produto = await this.catalogo.obterProduto(req.sessao.lojaId, id.trim().slice(0, 100));
     const ocultas = new Set((await this.configLoja.obter(req.sessao.lojaId)).categoriasOcultas);
     if (!visivelNas(ocultas)(produto)) throw new NaoEncontrado('Produto não encontrado.');
-    return (await this.mostrar(req)) ? produto : produtoSemPreco(produto);
+    const traduzido = noIdioma(req)(produto);
+    return (await this.mostrar(req)) ? traduzido : produtoSemPreco(traduzido);
   }
 
   /** Área escolhida pela loja, logo depois dos banners (ex.: os mais vendidos): na ordem dela, só o que dá para comprar agora. */
@@ -178,12 +190,12 @@ export class CatalogoPublicoController {
   async vitrineInicial(@Req() req: RequisicaoDoCliente) {
     const lojaId = req.sessao.lojaId;
     const config = await this.configLoja.obter(lojaId);
-    const ids = (req.sessao.nicho ? temaDoNicho(config.tema, req.sessao.nicho) : config.tema).vitrineProdutos ?? [];
+    const ids = (req.sessao.nicho ? nichoDe(req.sessao.nicho).loja.vitrineProdutos : config.tema.vitrineProdutos) ?? [];
     if (!ids.length) return [];
     const visivel = visivelNas(new Set(config.categoriasOcultas));
     // Se a leitura falhar, o catálogo abre sem a área em vez de dar erro na página inicial.
     const mapa = await this.catalogo.obterVarios(lojaId, ids).catch(() => new Map<string, Produto | null>());
-    const itens = ids.map((id) => mapa.get(id) ?? null).filter((p): p is Produto => !!p && visivel(p) && vendavel(p));
+    const itens = ids.map((id) => mapa.get(id) ?? null).filter((p): p is Produto => !!p && visivel(p) && vendavel(p)).map(noIdioma(req));
     return precosVisiveis(req.sessao, config.mostrarPrecos) ? itens : itens.map(produtoSemPreco);
   }
 
@@ -233,7 +245,8 @@ export class CatalogoPublicoController {
     if (escolhidos.length < MAX_SUGESTOES) juntar((await this.catalogo.listarProdutos(lojaId, { pagina: 1 }, nichoDoLink(req)).catch(() => ({ itens: [] as Produto[] }))).itens);
 
     const mostrar = precosVisiveis(req.sessao, config.mostrarPrecos);
-    return mostrar ? escolhidos : escolhidos.map(produtoSemPreco);
+    const traduzidos = escolhidos.map(noIdioma(req));
+    return mostrar ? traduzidos : traduzidos.map(produtoSemPreco);
   }
 
   @Put('carrinho')
