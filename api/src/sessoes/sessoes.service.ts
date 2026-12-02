@@ -328,7 +328,12 @@ export class SessoesService {
       },
     });
     const s = vista ? { ...lida, token: vista.token, filtro: vista.filtro, restrito: vista.restrito, mostrarPrecos: vista.mostrarPrecos, nicho: vista.nicho } : lida;
-    const idioma = idiomaDe(lida.idioma);
+    // Nomes em espanhol só para os produtos de exemplo da loja de demonstração (ver idiomaDosDados no catálogo).
+    const idiomaLink = idiomaDe(lida.idioma);
+    const idioma: Idioma =
+      idiomaLink !== 'pt' && (await this.prisma.integracao.findUnique({ where: { lojaId: lida.lojaId }, select: { plataforma: true } }))?.plataforma === 'demonstracao'
+        ? idiomaLink
+        : 'pt';
     const itens: ItemPublico[] = s.itens.map((i) => {
       const precoUnitario = Number(i.precoUnitario);
       return itemNoIdioma({
@@ -369,7 +374,7 @@ export class SessoesService {
       restrito: s.restrito,
       mostrarPrecos: s.mostrarPrecos,
       nicho: s.nicho,
-      idioma,
+      idioma: idiomaLink,
       pedido,
       // Os outros links que gravam neste mesmo carrinho (sem o atual), do mais novo para o mais antigo.
       linksAnteriores: [{ token: lida.token, filtro: lida.filtro, restrito: lida.restrito }, ...lida.links]

@@ -82,6 +82,9 @@ describe('links de campanha', () => {
     const link = (await criar({ idioma: 'es' })).body;
     const token = tokenDe(await tocar(link.url));
     expect((await http().get(`/v1/catalogo/${token}/abrir`).set('X-Forwarded-For', ip())).body.idioma).toBe('es');
+    // Loja real: só as telas mudam. As categorias de id "1" e "2" não viram as da demonstração ("Porcelanatos"...).
+    const categorias = (await http().get(`/v1/catalogo/${token}/categorias`).set('X-Forwarded-For', ip())).body;
+    expect(categorias.map((c: { nome: string }) => c.nome)).toEqual(['Pisos', 'Argamassas']);
   });
 
   it('pedido finalizado conta no link, sai nos relatórios como campanha e avisa a Kentro sem chatId', async () => {

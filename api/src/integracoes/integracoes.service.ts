@@ -140,6 +140,12 @@ export class IntegracoesService {
     return { pagamentoNaEntrega: !!conector.pagamentoNaEntrega };
   }
 
+  /** A loja vende pela loja de demonstração (só nela os textos em espanhol dos produtos de exemplo valem). */
+  async usaDemonstracao(lojaId: string): Promise<boolean> {
+    const linha = await this.prisma.integracao.findUnique({ where: { lojaId }, select: { plataforma: true } });
+    return linha?.plataforma === 'demonstracao';
+  }
+
   /**
    * Loja na demonstração: os ramos de loja que o atendente pode escolher ao gerar o link e o ramo padrão (o da
    * integração). null = a loja não usa a demonstração.

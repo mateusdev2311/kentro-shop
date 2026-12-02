@@ -22,11 +22,6 @@ const filtroDoLink = (req: RequisicaoDoCliente) => (req.sessao.filtro as unknown
 /** Demonstração: ramo de loja do link (null = o padrão da loja, sem trocar a aparência). */
 const nichoDoLink = (req: RequisicaoDoCliente) => req.sessao.nicho ?? null;
 const idiomaDoLink = (req: RequisicaoDoCliente) => idiomaDe(req.sessao.idioma);
-/** Link de demonstração em espanhol: produtos de exemplo com os textos em espanhol. Fora dele, nada muda. */
-const noIdioma = (req: RequisicaoDoCliente) => {
-  const idioma = idiomaDoLink(req);
-  return (p: Produto) => (idioma === 'pt' ? p : produtoNoIdioma(p, idioma, produtoDemo(p.id)?.regras?.selo));
-};
 
 /**
  * Link da demonstração de um ramo específico: o catálogo se apresenta como a loja fictícia daquele ramo (nome,
@@ -122,6 +117,22 @@ export class CatalogoPublicoController {
     };
   }
 
+  /**
+   * Idioma dos DADOS (produtos e categorias): o espanhol só vale na loja de demonstração, cujos produtos de exemplo
+   * têm tradução. Em loja real (link de campanha em espanhol), só as telas mudam: os ids das categorias de exemplo
+   * ("1", "2"...) coincidem com os de outras plataformas e renomeariam as categorias da loja.
+   */
+  private async idiomaDosDados(req: RequisicaoDoCliente): Promise<Idioma> {
+    const idioma = idiomaDoLink(req);
+    return idioma !== 'pt' && (await this.integracoes.usaDemonstracao(req.sessao.lojaId)) ? idioma : 'pt';
+  }
+
+  /** Link de demonstração em espanhol: produtos de exemplo com os textos em espanhol. Fora dele, nada muda. */
+  private async noIdioma(req: RequisicaoDoCliente): Promise<(p: Produto) => Produto> {
+    const idioma = await this.idiomaDosDados(req);
+    return (p: Produto) => (idioma === 'pt' ? p : produtoNoIdioma(p, idioma, produtoDemo(p.id)?.regras?.selo));
+  }
+
   private async mostrar(req: RequisicaoDoCliente): Promise<boolean> {
     return precosVisiveis(req.sessao, (await this.configLoja.obter(req.sessao.lojaId)).mostrarPrecos);
   }
@@ -130,7 +141,7 @@ export class CatalogoPublicoController {
   async categorias(@Req() req: RequisicaoDoCliente) {
     const [categorias, config] = await Promise.all([this.catalogo.listarCategorias(req.sessao.lojaId, nichoDoLink(req)), this.configLoja.obter(req.sessao.lojaId)]);
     const ocultas = new Set(config.categoriasOcultas);
-    const idioma = idiomaDoLink(req);
+    const idioma = await this.idiomaDosDados(req);
     return categorias.filter((c) => !ocultas.has(c.id)).map((c) => categoriaNoIdioma(c, idioma));
   }
 
@@ -159,7 +170,7 @@ export class CatalogoPublicoController {
       const achados = ids.map((id) => mapa.get(id) ?? null);
       const palavras = termo ? semAcento(termo).split(/\s+/) : [];
       const itens = achados.filter((p): p is Produto => !!p && visivel(p) && palavras.every((w) => semAcento(`${p.nome} ${p.sku}`).includes(w)));
-      const pagina = { itens: itens.map(noIdioma(req)), pagina: numero, porPagina: Math.max(itens.length, 1), total: itens.length, temMais: false };
+      const pagina = { itens: itens.map(await this.noIdioma(req)), pagina: numero, porPagina: Math.max(itens.length, 1), total: itens.length, temMais: false };
       return mostrar ? pagina : paginaSemPreco(pagina);
     }
 
@@ -172,7 +183,7 @@ export class CatalogoPublicoController {
       },
       nichoDoLink(req),
     );
-    const visiveis = { ...lista, itens: (ocultas.size ? lista.itens.filter(visivel) : lista.itens).map(noIdioma(req)) };
+    const visiveis = { ...lista, itens: (ocultas.size ? lista.itens.filter(visivel) : lista.itens).map(await this.noIdioma(req)) };
     return mostrar ? visiveis : paginaSemPreco(visiveis);
   }
 
@@ -181,7 +192,7 @@ export class CatalogoPublicoController {
     const produto = await this.catalogo.obterProduto(req.sessao.lojaId, id.trim().slice(0, 100));
     const ocultas = new Set((await this.configLoja.obter(req.sessao.lojaId)).categoriasOcultas);
     if (!visivelNas(ocultas)(produto)) throw new NaoEncontrado('Produto não encontrado.');
-    const traduzido = noIdioma(req)(produto);
+    const traduzido = (await this.noIdioma(req))(produto);
     return (await this.mostrar(req)) ? traduzido : produtoSemPreco(traduzido);
   }
 
@@ -195,7 +206,7 @@ export class CatalogoPublicoController {
     const visivel = visivelNas(new Set(config.categoriasOcultas));
     // Se a leitura falhar, o catálogo abre sem a área em vez de dar erro na página inicial.
     const mapa = await this.catalogo.obterVarios(lojaId, ids).catch(() => new Map<string, Produto | null>());
-    const itens = ids.map((id) => mapa.get(id) ?? null).filter((p): p is Produto => !!p && visivel(p) && vendavel(p)).map(noIdioma(req));
+    const itens = ids.map((id) => mapa.get(id) ?? null).filter((p): p is Produto => !!p && visivel(p) && vendavel(p)).map(await this.noIdioma(req));
     return precosVisiveis(req.sessao, config.mostrarPrecos) ? itens : itens.map(produtoSemPreco);
   }
 
@@ -245,7 +256,7 @@ export class CatalogoPublicoController {
     if (escolhidos.length < MAX_SUGESTOES) juntar((await this.catalogo.listarProdutos(lojaId, { pagina: 1 }, nichoDoLink(req)).catch(() => ({ itens: [] as Produto[] }))).itens);
 
     const mostrar = precosVisiveis(req.sessao, config.mostrarPrecos);
-    const traduzidos = escolhidos.map(noIdioma(req));
+    const traduzidos = escolhidos.map(await this.noIdioma(req));
     return mostrar ? traduzidos : traduzidos.map(produtoSemPreco);
   }
 
