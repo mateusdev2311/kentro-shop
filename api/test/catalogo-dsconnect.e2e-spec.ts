@@ -122,7 +122,7 @@ describe('catálogo do DS Connect (ERP Data System) sincronizado pela API', () =
       ['1001', 0],
     ]);
     expect((await produto('ref-BOL-9')).body.estoque).toBe(1);
-    const c = await prisma.catalogoKentro.findUnique({ where: { lojaId: loja.lojaId } });
+    const c = await prisma.catalogoKentro.findUnique({ where: { lojaId_unidade: { lojaId: loja.lojaId, unidade: '' } } });
     expect(c?.alteracoesEm).toBeInstanceOf(Date);
     expect(c?.total).toBe(2);
     expect(c?.loteAtual).toBeNull();
@@ -145,7 +145,7 @@ describe('catálogo do DS Connect (ERP Data System) sincronizado pela API', () =
     falhar = true;
     await sinc.rodada(Date.now() + 16 * 60_000); // falha não derruba a rodada nem apaga a cópia
     expect(chamadas.length).toBeGreaterThan(0);
-    const c = await prisma.catalogoKentro.findUnique({ where: { lojaId: loja.lojaId } });
+    const c = await prisma.catalogoKentro.findUnique({ where: { lojaId_unidade: { lojaId: loja.lojaId, unidade: '' } } });
     expect(c?.alteracoesErroEm).toBeInstanceOf(Date);
     expect(c?.ultimoErro).toBeNull(); // a falha do estoque não aparece como falha da cópia
     expect(c?.loteAtual).toBeNull();

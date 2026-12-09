@@ -257,18 +257,18 @@ export interface ConfigPedidoApi {
 }
 
 export function camposPedidoApi(): CampoCredencial[] {
-  const condicao = (forma: FormaPagamento, exemplo: string): CampoCredencial => ({
+  const condicao = (forma: FormaPagamento): CampoCredencial => ({
     chave: `condicao_${forma}`,
     rotulo: `Pedidos: condição de pagamento ${NOME_DA_FORMA[forma]}`,
     tipo: 'texto',
     obrigatorio: false,
-    ajuda: `Código da condição de pagamento ${NOME_DA_FORMA[forma].toLowerCase()} no ERP (a farmácia passa a lista; ${exemplo}). Vazio = 0, sem condição.`,
+    ajuda: `Código numérico da condição de pagamento ${NOME_DA_FORMA[forma]} no ERP (a farmácia passa a lista). Vazio = 0, sem condição.`,
   });
   return [
     { chave: 'pedido_canal', rotulo: 'Pedidos: canal de venda', tipo: 'texto', obrigatorio: false, ajuda: 'O canal combinado com a farmácia (ex.: SITE). Vazio = o nome do parceiro no ERP.' },
-    condicao('dinheiro', 'ex.: 1'),
-    condicao('cartao', 'ex.: 2'),
-    condicao('pix', 'ex.: 245'),
+    condicao('dinheiro'),
+    condicao('cartao'),
+    condicao('pix'),
     {
       chave: 'pedido_item_entrega',
       rotulo: 'Pedidos: código do serviço de entrega',
@@ -276,12 +276,26 @@ export function camposPedidoApi(): CampoCredencial[] {
       obrigatorio: false,
       ajuda: 'Código da mercadoria "SERVICO DE ENTREGA" no ERP. Na entrega, a taxa vai como esse item do pedido. Vazio = a taxa vai no valor do frete.',
     },
-    { chave: 'retirada_cep', rotulo: 'Retirada: CEP da loja', tipo: 'texto', obrigatorio: false, ajuda: 'Endereço da loja, para pedido de retirada e do totem: a API exige um endereço em todo pedido.' },
-    { chave: 'retirada_logradouro', rotulo: 'Retirada: rua da loja', tipo: 'texto', obrigatorio: false },
-    { chave: 'retirada_numero', rotulo: 'Retirada: número', tipo: 'texto', obrigatorio: false },
-    { chave: 'retirada_bairro', rotulo: 'Retirada: bairro', tipo: 'texto', obrigatorio: false },
-    { chave: 'retirada_cidade', rotulo: 'Retirada: cidade', tipo: 'texto', obrigatorio: false },
-    { chave: 'retirada_uf', rotulo: 'Retirada: UF', tipo: 'texto', obrigatorio: false, ajuda: 'Sigla do estado (ex.: MG).' },
+  ];
+}
+
+/** Campos de cada unidade (filial): o CNPJ, a chave gerada no ERP daquela filial e o endereço dela. */
+export function camposUnidadeApi(): CampoCredencial[] {
+  return [
+    { chave: 'cnpj', rotulo: 'CNPJ da filial', tipo: 'texto', obrigatorio: true, ajuda: 'De onde vêm o estoque e o preço desta filial e para onde vão os pedidos dela. Com ou sem pontuação.' },
+    {
+      chave: 'api_key',
+      rotulo: 'Chave de integração da filial',
+      tipo: 'segredo',
+      obrigatorio: true,
+      ajuda: 'Gerada pela farmácia no ERP desta filial, em Cadastro › Parceiro e-Commerce › Gerar nova chave. A chave vale só na filial onde foi gerada.',
+    },
+    { chave: 'retirada_cep', rotulo: 'CEP da filial', tipo: 'texto', obrigatorio: false, ajuda: 'Endereço da filial, usado nos pedidos de retirada e do totem: a API exige um endereço em todo pedido.' },
+    { chave: 'retirada_logradouro', rotulo: 'Rua', tipo: 'texto', obrigatorio: false },
+    { chave: 'retirada_numero', rotulo: 'Número', tipo: 'texto', obrigatorio: false },
+    { chave: 'retirada_bairro', rotulo: 'Bairro', tipo: 'texto', obrigatorio: false },
+    { chave: 'retirada_cidade', rotulo: 'Cidade', tipo: 'texto', obrigatorio: false },
+    { chave: 'retirada_uf', rotulo: 'UF', tipo: 'texto', obrigatorio: false, ajuda: 'Sigla do estado, com 2 letras.' },
   ];
 }
 
@@ -308,9 +322,9 @@ export function lerConfigPedidoApi(c: Record<string, string>): ConfigPedidoApi |
   };
   const algum = Object.values(r).some(Boolean);
   if (algum) {
-    if (r.cep.length !== 8) return 'O CEP da loja (retirada) precisa ter 8 dígitos.';
-    if (!r.logradouro || !r.bairro || !r.cidade) return 'Para a retirada, preencha rua, bairro e cidade da loja.';
-    if (!/^[A-Z]{2}$/.test(r.uf)) return 'A UF da loja (retirada) é a sigla do estado, com 2 letras.';
+    if (r.cep.length !== 8) return 'O CEP da filial precisa ter 8 dígitos.';
+    if (!r.logradouro || !r.bairro || !r.cidade) return 'No endereço da filial, preencha rua, bairro e cidade.';
+    if (!/^[A-Z]{2}$/.test(r.uf)) return 'A UF da filial é a sigla do estado, com 2 letras.';
   }
   return { canal, condicoes, itemEntrega: itemEntrega ? Number(itemEntrega) : 0, retirada: algum ? r : null };
 }
@@ -329,7 +343,7 @@ export function corpoDoPedido(pedido: PedidoParaCriar, config: ConfigPedidoApi):
   const entrega = pedido.entrega.tipo === 'entrega' ? pedido.entrega.endereco : undefined;
   if (pedido.entrega.tipo === 'entrega' && !entrega) throw new RecusadoPelaPlataforma('O pedido de entrega está sem o endereço.');
   if (!entrega && !config.retirada) {
-    throw new RecusadoPelaPlataforma('Falta o endereço da loja para pedidos de retirada (aba Integração): a API do ERP exige um endereço em todo pedido.');
+    throw new RecusadoPelaPlataforma('Falta o endereço da filial para pedidos de retirada (aba Integração, unidades): a API do ERP exige um endereço em todo pedido.');
   }
 
   // Entrega com taxa: vai como o item "SERVICO DE ENTREGA" (sem desconto), como a loja lança no balcão; o frete fica 0
@@ -506,16 +520,8 @@ export const conectorAutomatizaApi: Conector = {
       rotulo: 'Endereço da API',
       tipo: 'url',
       obrigatorio: true,
-      ajuda: 'Informado pela Automatiza na implantação, começando com https:// (ex.: https://ws-redebiomax.softwarefarmacia.com.br). Sem /api/v1.',
+      ajuda: 'O endereço que a Automatiza informa na implantação, começando com https://, sem /api/v1 no fim.',
     },
-    {
-      chave: 'api_key',
-      rotulo: 'Chave de integração',
-      tipo: 'segredo',
-      obrigatorio: true,
-      ajuda: 'Gerada pela farmácia no ERP, em Cadastro › Parceiro e-Commerce › Gerar nova chave. Vale só na loja onde foi gerada.',
-    },
-    { chave: 'cnpj', rotulo: 'CNPJ da loja', tipo: 'texto', obrigatorio: true, ajuda: 'A loja (filial) de onde vêm o estoque e o preço e para onde vão os pedidos. Com ou sem pontuação.' },
     {
       chave: 'plataforma',
       rotulo: 'Produtos do catálogo',
@@ -531,15 +537,22 @@ export const conectorAutomatizaApi: Conector = {
     ...camposPedidoApi(),
     ...camposFtpFotos(),
   ],
+  // Cada filial tem o seu CNPJ e a sua chave (a chave do ERP vale só na loja onde foi gerada): catálogo e pedidos por filial.
+  camposDeUnidade: camposUnidadeApi(),
 
   // A chave vai para o endereço da API (campo url, conferido pela plataforma); a senha do FTP, para o FTP.
   destino: (c) => ({ ftp_senha: destinoFtp(c) }),
 
-  validarCredenciais(c) {
+  validarUnidade(c) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test((c.api_key ?? '').trim())) {
       return 'A chave de integração é um código no formato 3f2b8c1e-9d4a-4e7b-a1c2-5d6e7f8a9b0c (copie do ERP, sem espaços).';
     }
-    if (!cnpjValido(c.cnpj ?? '')) return 'Confira o CNPJ da loja: os dígitos não batem.';
+    if (!cnpjValido(c.cnpj ?? '')) return 'Confira o CNPJ da filial: os dígitos não batem.';
+    const pedido = lerConfigPedidoApi(c);
+    return typeof pedido === 'string' ? pedido : null;
+  },
+
+  validarCredenciais(c) {
     const plataforma = (c.plataforma ?? '').trim();
     if (plataforma && plataforma !== SEM_FILTRO && !PLATAFORMAS.includes(plataforma)) return 'Escolha uma das opções de produtos do catálogo.';
     const pedido = lerConfigPedidoApi(c);

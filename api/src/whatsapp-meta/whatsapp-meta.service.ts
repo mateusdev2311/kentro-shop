@@ -44,6 +44,9 @@ export interface PedidoDeCarrossel {
   produtoIds: string[];
   atendente?: string;
   autor: 'atendente' | 'ia';
+  /** Atendente (id de usuário da Kentro) e fila do atendimento: na loja com filiais, escolhem a filial (catálogo e pedido). */
+  atendenteId?: number;
+  fila?: number;
 }
 
 /** Número no formato da Meta: só dígitos, com o 55 quando veio só DDD e número. */
@@ -225,10 +228,10 @@ export class WhatsappMetaService {
   }
 
   /** Produtos na ordem pedida; recusa dizendo quais não servem, para quem envia trocar. */
-  private async produtosDoCarrossel(lojaId: string, ids: string[]): Promise<Produto[]> {
+  private async produtosDoCarrossel(lojaId: string, ids: string[], unidadeId: string | null = null): Promise<Produto[]> {
     const { categoriasOcultas } = await this.configLoja.obter(lojaId);
     const ocultas = new Set(categoriasOcultas);
-    const mapa = await this.catalogo.obterVarios(lojaId, ids);
+    const mapa = await this.catalogo.obterVarios(lojaId, ids, { unidadeId });
     const problemas: string[] = [];
     const produtos: Produto[] = [];
     for (const id of ids) {
@@ -268,13 +271,21 @@ export class WhatsappMetaService {
     if (!para) throw invalido('Não achei um telefone válido do cliente para enviar o carrossel.');
     await this.verificarIntervalo(lojaId, pedido.chatId);
 
-    const produtos = await this.produtosDoCarrossel(lojaId, ids);
+    // Loja com filiais: os produtos (preço e estoque) da filial que o link vai usar.
+    const unidadeId = await this.sessoes.unidadeDoAtendimento(lojaId, pedido.chatId, { atendenteId: pedido.atendenteId, fila: pedido.fila });
+    const produtos = await this.produtosDoCarrossel(lojaId, ids, unidadeId);
     const midias = await this.fotosParaEnvio(conta, produtos);
     // O link vem depois das fotos: foto com problema não deixa link novo para trás.
     const { nicho, novoCarrinho } = await this.ramoDoCarrossel(lojaId, pedido.chatId, produtos);
     const { sessao } = await this.sessoes.criarOuReaproveitar(
       lojaId,
-      { chatId: pedido.chatId, nome: pedido.nome ?? '', telefone },
+      {
+        chatId: pedido.chatId,
+        nome: pedido.nome ?? '',
+        telefone,
+        ...(pedido.atendenteId !== undefined ? { atendenteId: pedido.atendenteId } : {}),
+        ...(pedido.fila !== undefined ? { fila: pedido.fila } : {}),
+      },
       pedido.atendente ?? '',
       { filtro: { produtoIds: ids }, nicho },
       pedido.autor,

@@ -22,7 +22,13 @@ export class AutomacaoController {
     const filtro = limparFiltro({ categoriaId: dto.categoriaId, busca: dto.busca });
     const { sessao, linkNovo } = await this.sessoes.criarOuReaproveitar(
       req.loja.id,
-      { chatId: dto.chatId.trim(), nome: dto.nome, telefone: dto.telefone },
+      {
+        chatId: dto.chatId.trim(),
+        nome: dto.nome,
+        telefone: dto.telefone,
+        ...(dto.atendenteId !== undefined ? { atendenteId: dto.atendenteId } : {}),
+        ...(dto.fila !== undefined ? { fila: dto.fila } : {}),
+      },
       ATENDENTE_URA,
       filtro ? { filtro } : null,
     );

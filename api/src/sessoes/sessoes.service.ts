@@ -6,6 +6,7 @@ import { ErroApi } from '../comum/erros';
 import { PrismaService } from '../comum/prisma.service';
 import { Idioma, idiomaDe, itemNoIdioma } from '../conectores/demonstracao/espanhol/aplicar';
 import { ConfigLojaService, LojaRetirada } from '../config-loja/config-loja.service';
+import { buscarUnidadeDoLocal, LocalDoAtendimento } from '../integracoes/integracoes.service';
 import { ImpressaoTotem, impressaoDo } from '../totens/dto';
 import { calcularTotais, resumoDoPedido } from './calculo';
 import { Checkout, Cliente, EnderecoContato, EventoPublico, FiltroLink, ItemPublico, PedidoNaLoja, SessaoCompleta, SessaoPublica, StatusSessao, Totais } from './tipos';
@@ -45,6 +46,12 @@ export type Autor = EventoPublico['autor'];
 /** O que o painel (ou a IA) sabe do contato ao gerar o link. */
 export interface DadosDoContato {
   chatId: string;
+  /**
+   * Atendente (id de usuário da Kentro) do atendimento: na loja com unidades (filiais), escolhe a unidade do link novo.
+   * Sem atendente de unidade (ex.: IA ou URA antes de alguém assumir), vale a da fila.
+   */
+  atendenteId?: number;
+  fila?: number;
   nome?: string;
   telefone?: string;
   email?: string;
@@ -152,11 +159,14 @@ export class SessoesService {
     // O link novo herda o que já se sabia do contato no link anterior.
     const cliente = mesclarCliente(aberta ? (aberta.cliente as unknown as Cliente) : { nome: '', telefone: '' }, dados);
     const filtro = montado?.filtro && limparFiltro(montado.filtro);
+    // O link novo herda a unidade do anterior; sem ele, a do atendente (ou da fila) do atendimento (null = a padrão).
+    const unidadeId = aberta?.unidadeId ?? (await this.unidadeDoLocal(lojaId, { atendenteId: dados.atendenteId, fila: dados.fila }));
     const criada = await this.prisma.sessao.create({
       data: {
         lojaId,
         token: randomBytes(24).toString('base64url'),
         chatId: dados.chatId,
+        unidadeId,
         cliente: cliente as unknown as Prisma.InputJsonValue,
         totais: calcularTotais([], null) as unknown as Prisma.InputJsonValue,
         expiraEm: new Date(Date.now() + expiracaoLinkDias * 86_400_000),
@@ -176,10 +186,11 @@ export class SessoesService {
    * Compra nova no totem: cada toque em "começar" é uma sessão própria (nunca reaproveita, ao contrário do link do
    * atendimento), sem contato e com validade curta. O chatId só marca a origem; não há conversa por trás.
    */
-  async criarParaTotem(totem: { id: string; lojaId: string; nome: string }): Promise<{ token: string; expiraEm: string }> {
+  async criarParaTotem(totem: { id: string; lojaId: string; nome: string; unidadeId?: string | null }): Promise<{ token: string; expiraEm: string }> {
     const criada = await this.prisma.sessao.create({
       data: {
         lojaId: totem.lojaId,
+        unidadeId: totem.unidadeId ?? null,
         token: randomBytes(24).toString('base64url'),
         chatId: `totem:${totem.id}`,
         totemId: totem.id,
@@ -375,6 +386,7 @@ export class SessoesService {
       mostrarPrecos: s.mostrarPrecos,
       nicho: s.nicho,
       idioma: idiomaLink,
+      unidadeId: lida.unidadeId,
       pedido,
       // Os outros links que gravam neste mesmo carrinho (sem o atual), do mais novo para o mais antigo.
       linksAnteriores: [{ token: lida.token, filtro: lida.filtro, restrito: lida.restrito }, ...lida.links]
@@ -383,8 +395,26 @@ export class SessoesService {
     };
   }
 
+  /**
+   * Unidade (filial) que um link deste atendimento usa agora: a do link aberto do chat; sem ele, a do atendente (ou da
+   * fila) (null = a padrão). É a mesma regra de criarOuReaproveitar, para quem precisa ler o catálogo antes do link.
+   */
+  async unidadeDoAtendimento(lojaId: string, chatId: string, local: LocalDoAtendimento = {}): Promise<string | null> {
+    const aberta = await this.prisma.sessao.findFirst({
+      where: { lojaId, chatId, status: { in: ABERTOS }, expiraEm: { gt: new Date() } },
+      orderBy: { criadaEm: 'desc' },
+      select: { unidadeId: true },
+    });
+    return aberta?.unidadeId ?? (await this.unidadeDoLocal(lojaId, local));
+  }
+
+  /** Unidade (filial) do atendente (ou da fila); null = nenhuma (vale a padrão) ou a loja não tem unidades. */
+  unidadeDoLocal(lojaId: string, local: LocalDoAtendimento): Promise<string | null> {
+    return buscarUnidadeDoLocal(this.prisma, lojaId, local);
+  }
+
   async publica(sessaoId: string, vista?: VistaDoLink): Promise<SessaoPublica> {
-    const { eventos: _eventos, resumo: _resumo, linksAnteriores: _links, ...publica } = await this.completa(sessaoId, vista);
+    const { eventos: _eventos, resumo: _resumo, linksAnteriores: _links, unidadeId: _unidade, ...publica } = await this.completa(sessaoId, vista);
     return publica;
   }
 }

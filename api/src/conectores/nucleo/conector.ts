@@ -151,6 +151,16 @@ export interface Conector {
   validarCredenciais?(credenciais: Record<string, string>): string | null;
 
   /**
+   * Rede com várias unidades (filiais), cada uma com catálogo, estoque e pedidos próprios (ex.: um CNPJ e uma chave
+   * por filial na API da Automatiza). Os campos de cada unidade completam as credenciais da integração no contexto.
+   * O atendimento escolhe a unidade pelo atendente da Kentro (a fila é a reserva); sem nenhum dos dois, vale a padrão.
+   */
+  readonly camposDeUnidade?: CampoCredencial[];
+
+  /** Conferência dos campos de uma unidade (já somados às credenciais da integração). */
+  validarUnidade?(credenciais: Record<string, string>): string | null;
+
+  /**
    * Para onde os segredos são enviados, quando isso vem de um campo que não é do tipo url (ex.: domínio da loja).
    * Trocar o destino exige digitar os segredos de novo. Com segredos que vão para lugares diferentes
    * (ex.: senha do banco e senha do FTP), um destino por chave de segredo: só o que mudou é pedido de novo.

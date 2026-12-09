@@ -159,7 +159,7 @@ export class CarrinhoService {
     const cache = new Map<string, Promise<Produto | null>>();
     // Uma consulta para todos os produtos que mudaram, em vez de uma por item.
     const mudaram = [...desejados].filter(([k, d]) => porChave.get(k)?.quantidade !== d.quantidade).map(([, d]) => d.produtoId);
-    await this.preCarregar(sessao.lojaId, mudaram, cache);
+    await this.preCarregar(sessao.lojaId, mudaram, cache, false, sessao.unidadeId);
 
     for (const [k, desejado] of desejados) {
       const existente = porChave.get(k);
@@ -167,7 +167,7 @@ export class CarrinhoService {
         finais.push(daLinha(existente));
         continue;
       }
-      const item = await this.revalidarItem(sessao.lojaId, desejado, cache, avisos, existente, aceitaSemPreco);
+      const item = await this.revalidarItem(sessao.lojaId, desejado, cache, avisos, existente, aceitaSemPreco, sessao.unidadeId);
       if (item) finais.push(item);
     }
 
@@ -176,18 +176,18 @@ export class CarrinhoService {
   }
 
   /** Vários produtos numa consulta só (quando a plataforma deixa). fresco = sem cache: preço e estoque de agora. */
-  private async preCarregar(lojaId: string, ids: string[], cache: Map<string, Promise<Produto | null>>, fresco = false): Promise<void> {
+  private async preCarregar(lojaId: string, ids: string[], cache: Map<string, Promise<Produto | null>>, fresco = false, unidadeId: string | null = null): Promise<void> {
     const faltam = [...new Set(ids)].filter((id) => !cache.has(id));
     if (!faltam.length) return;
-    const mapa = await this.catalogo.obterVarios(lojaId, faltam, { fresco });
+    const mapa = await this.catalogo.obterVarios(lojaId, faltam, { fresco, unidadeId });
     for (const id of faltam) cache.set(id, Promise.resolve(mapa.get(id) ?? null));
   }
 
   /** Produto da plataforma, uma consulta por produto na mesma operação. Inexistente = null. */
-  private carregar(lojaId: string, produtoId: string, cache: Map<string, Promise<Produto | null>>): Promise<Produto | null> {
+  private carregar(lojaId: string, produtoId: string, cache: Map<string, Promise<Produto | null>>, unidadeId: string | null = null): Promise<Produto | null> {
     let promessa = cache.get(produtoId);
     if (!promessa) {
-      promessa = this.catalogo.obterProduto(lojaId, produtoId).catch((e: unknown) => {
+      promessa = this.catalogo.obterProduto(lojaId, produtoId, unidadeId).catch((e: unknown) => {
         if (e instanceof NaoEncontrado) return null;
         throw e;
       });
@@ -303,12 +303,12 @@ export class CarrinhoService {
 
     const cache = new Map<string, Promise<Produto | null>>();
     // Finalizar vale o preço e o estoque de agora: lê de novo, sem cache, numa consulta só.
-    await this.preCarregar(sessao.lojaId, existentes.map((e) => e.produtoId), cache, true);
+    await this.preCarregar(sessao.lojaId, existentes.map((e) => e.produtoId), cache, true, sessao.unidadeId);
     const finais: ItemRevalidado[] = [];
     const diferencas: Diferenca[] = [];
     for (const existente of existentes) {
       const antes = daLinha(existente);
-      const novo = await this.revalidarItem(sessao.lojaId, antes, cache, [], antes, !precosVisiveis(sessao, config.mostrarPrecos));
+      const novo = await this.revalidarItem(sessao.lojaId, antes, cache, [], antes, !precosVisiveis(sessao, config.mostrarPrecos), sessao.unidadeId);
       if (novo) finais.push(novo);
       if (!novo || novo.precoUnitario !== antes.precoUnitario || novo.quantidade !== antes.quantidade) {
         diferencas.push({
@@ -413,11 +413,12 @@ export class CarrinhoService {
 
   /** O pedido que a finalização criou na plataforma, com o conector e o contexto para falar com ela. */
   private async pedidoDaSessao(lojaId: string, sessaoId: string) {
-    const sessao = await this.prisma.sessao.findFirst({ where: { id: sessaoId, lojaId }, select: { id: true, pedido: true } });
+    const sessao = await this.prisma.sessao.findFirst({ where: { id: sessaoId, lojaId }, select: { id: true, pedido: true, unidadeId: true } });
     if (!sessao) throw new ErroApi(404, 'SEM_SESSAO', 'Link não encontrado neste atendimento.');
     const pedido = (sessao.pedido as unknown as PedidoNaLoja | null) ?? null;
     if (!pedido) throw new ErroApi(409, 'SEM_PEDIDO', 'Este atendimento não tem pedido criado na loja.');
-    const { conector, ctx } = await this.integracoes.contexto(lojaId);
+    // O pedido é da unidade em que foi criado (o código dele só existe no ERP daquela filial).
+    const { conector, ctx } = await this.integracoes.contexto(lojaId, pedido.unidadeId ?? sessao.unidadeId, { exata: !!pedido.unidadeId });
     return { sessao, pedido, conector, ctx };
   }
 
@@ -465,7 +466,7 @@ export class CarrinhoService {
   private async criarNaPlataforma(lojaId: string, completa: SessaoCompleta, totem?: string): Promise<SessaoCompleta> {
     const checkout = completa.checkout!;
     try {
-      const { conector, ctx } = await this.integracoes.contexto(lojaId);
+      const { conector, ctx, unidade } = await this.integracoes.contexto(lojaId, completa.unidadeId);
       const criado: PedidoNaLoja = await conector.criarPedido!(ctx, {
         cliente: { nome: completa.cliente.nome, telefone: completa.cliente.telefone, email: completa.cliente.email, documento: completa.cliente.documento },
         entrega:
@@ -489,7 +490,8 @@ export class CarrinhoService {
         ...(totem ? { totem } : {}),
         referenciaExterna: completa.id,
       });
-      const pedido: PedidoNaLoja = conector.situacaoPedido ? { ...criado, acompanhar: true, cancelavel: !!conector.cancelarPedido } : criado;
+      const comUnidade: PedidoNaLoja = unidade ? { ...criado, unidadeId: unidade } : criado;
+      const pedido: PedidoNaLoja = conector.situacaoPedido ? { ...comUnidade, acompanhar: true, cancelavel: !!conector.cancelarPedido } : comUnidade;
       await this.prisma.$transaction(async (tx) => {
         await tx.sessao.update({ where: { id: completa.id }, data: { status: 'pedido_criado', pedido: pedido as unknown as Prisma.InputJsonValue } });
         const link = pedido.url ? ', com link de pagamento para o cliente' : '';
@@ -513,8 +515,10 @@ export class CarrinhoService {
     conhecido?: { nome: string; variacaoNome: string | null },
     /** Link sem preço (lista para orçamento): produto disponível sem preço cadastrado pode entrar. */
     aceitaSemPreco = false,
+    /** Loja com unidades (filiais): o catálogo da unidade do atendimento. */
+    unidadeId: string | null = null,
   ): Promise<ItemRevalidado | null> {
-    const produto = await this.carregar(lojaId, desejado.produtoId, cache);
+    const produto = await this.carregar(lojaId, desejado.produtoId, cache, unidadeId);
     if (!produto) {
       avisos.push(conhecido ? `${nomeCompleto(conhecido)} não está mais disponível.` : 'Um produto do carrinho não está mais disponível.');
       return null;

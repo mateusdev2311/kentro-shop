@@ -48,6 +48,18 @@ export class CriarSessaoDto {
   @Length(1, 64)
   chatId!: string;
 
+  /** Atendente (id de usuário da Kentro) do atendimento: na loja com filiais, escolhe a filial (catálogo e pedido). */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  atendenteId?: number;
+
+  /** Fila da Kentro do atendimento: reserva quando o atendente não é de nenhuma filial. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  fila?: number;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)

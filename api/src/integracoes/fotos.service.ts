@@ -150,7 +150,8 @@ export class FotosService {
         },
         () => false,
       ),
-      this.prisma.catalogoKentro.findUnique({ where: { lojaId }, select: { fotosSincronizadasEm: true, fotosErro: true, fotosErroEm: true } }),
+      // As fotos são da loja (todas as unidades): o estado fica na linha sem unidade.
+      this.prisma.catalogoKentro.findUnique({ where: { lojaId_unidade: { lojaId, unidade: '' } }, select: { fotosSincronizadasEm: true, fotosErro: true, fotosErroEm: true } }),
       this.prisma.$queryRaw<{ com: bigint; total: bigint }[]>`
         SELECT COUNT(*) FILTER (WHERE jsonb_array_length(COALESCE(dados -> 'imagens', '[]'::jsonb)) > 0) AS com, COUNT(*) AS total
           FROM produtos_kentro WHERE loja_id = ${lojaId}::uuid`,
@@ -287,6 +288,6 @@ export class FotosService {
   }
 
   private async gravarEstado(lojaId: string, dados: { fotosSincronizadasEm?: Date; fotosErro: string | null; fotosErroEm: Date | null }) {
-    await this.prisma.catalogoKentro.upsert({ where: { lojaId }, create: { lojaId, ...dados }, update: dados });
+    await this.prisma.catalogoKentro.upsert({ where: { lojaId_unidade: { lojaId, unidade: '' } }, create: { lojaId, unidade: '', ...dados }, update: dados });
   }
 }

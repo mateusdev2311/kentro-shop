@@ -1303,7 +1303,27 @@
     if (c.documento) corpo.documento = c.documento;
     if (c.endereco && Object.keys(c.endereco).length) corpo.endereco = c.endereco;
     if (demo) corpo.nicho = ramoDemo();
+    // Loja com filiais: o atendente do atendimento escolhe a filial (catálogo e pedido dela); a fila é a reserva.
+    var atendente = atendenteDoChat(c);
+    if (atendente) corpo.atendenteId = atendente;
+    if (c.fila != null) corpo.fila = c.fila;
     return corpo;
+  }
+
+  /** O atendente do atendimento: o dono da conversa; sem dono, quem está no painel. */
+  function atendenteDoChat(c) {
+    var id = Number((c && c.atendente) || usuario.id);
+    return id > 0 && Math.floor(id) === id ? id : null;
+  }
+
+  /** "atendente=N&fila=N" do atendimento, para o catálogo da filial na loja com filiais. */
+  function consultaDaFila() {
+    if (!chat) return '';
+    var partes = [];
+    var atendente = atendenteDoChat(chat);
+    if (atendente) partes.push('atendente=' + atendente);
+    if (chat.fila != null) partes.push('fila=' + chat.fila);
+    return partes.join('&');
   }
 
   // ── Demonstração: ramo de loja do link ─────────────────────────────────
@@ -1367,6 +1387,7 @@
   var montagem = [];          // [{ produtoId, variacaoId, nome, variacaoNome, quantidade }]
   var encontrados = {};       // produtos da última busca, por id
   var categoriasCarregadas = false;
+  var categoriasDaFila = '';
   var historicoAtual = null;
 
   function avisoMontar(texto, tipo) {
@@ -1409,10 +1430,18 @@
   }
 
   function carregarCategorias() {
-    if (categoriasCarregadas) return;
+    // Na loja com filiais as categorias são da filial da fila: outra fila, outra lista.
+    var daFila = consultaDaFila();
+    if (categoriasCarregadas && categoriasDaFila === daFila) return;
+    var sel = $('montar-categoria');
+    while (sel.options.length > 1) sel.remove(1);
     categoriasCarregadas = true;
-    api('/v1/loja/catalogo/categorias' + (demo ? '?nicho=' + encodeURIComponent(ramoDemo()) : '')).then(function (lista) {
-      var sel = $('montar-categoria');
+    categoriasDaFila = daFila;
+    var consulta = [];
+    if (demo) consulta.push('nicho=' + encodeURIComponent(ramoDemo()));
+    if (daFila) consulta.push(daFila);
+    api('/v1/loja/catalogo/categorias' + (consulta.length ? '?' + consulta.join('&') : '')).then(function (lista) {
+      if (categoriasDaFila !== daFila) return;
       (lista || []).forEach(function (c) { sel.appendChild(el('option', { value: c.id, text: c.nome })); });
     }, function () { categoriasCarregadas = false; });
   }
@@ -1425,6 +1454,7 @@
     var consulta = [];
     if (termo) consulta.push('busca=' + encodeURIComponent(termo));
     if (demo) consulta.push('nicho=' + encodeURIComponent(ramoDemo()));
+    if (consultaDaFila()) consulta.push(consultaDaFila());
     api('/v1/loja/catalogo/produtos' + (consulta.length ? '?' + consulta.join('&') : '')).then(function (pagina) {
       limpar(ul);
       encontrados = {};
@@ -1552,7 +1582,7 @@
       if (!r || !r.confirmed) return;
       botao.disabled = true;
       avisoMontar('Enviando o carrossel…', 'info');
-      return api('/v1/sessoes/carrossel', { method: 'POST', body: { chatId: id, telefone: chat.telefone || '', nome: chat.nome || '', produtoIds: ids } }).then(function (s) {
+      return api('/v1/sessoes/carrossel', { method: 'POST', body: Object.assign({ chatId: id, telefone: chat.telefone || '', nome: chat.nome || '', produtoIds: ids }, atendenteDoChat(chat) ? { atendenteId: atendenteDoChat(chat) } : {}, chat.fila != null ? { fila: chat.fila } : {}) }).then(function (s) {
         if (!chat || chat.id !== id) return;
         if (s.ok === false) { avisoMontar(s.mensagem); return; }
         mostrarSessao(s.sessao);
@@ -1746,6 +1776,23 @@
       return Promise.resolve(omni.chats.get(c.id)).then(function (completo) { abrirChat(completo || c); }, function () { abrirChat(c); });
     }
     abrirChat(c);
+    // Na loja com filiais o atendente (e a fila) escolhem a filial: sem eles no evento, completa em segundo plano (sem atrasar a tela).
+    if (chat && c && (c.queueId == null || c.userId == null) && omni.chats.get) {
+      var id = chat.id;
+      Promise.resolve(omni.chats.get(c.id)).then(function (completo) {
+        if (!chat || chat.id !== id || !completo) return;
+        var mudou = false;
+        if (chat.fila == null && numeroOuNulo(completo.queueId) != null) { chat.fila = numeroOuNulo(completo.queueId); mudou = true; }
+        if (!chat.atendente && numeroOuNulo(completo.userId) != null) { chat.atendente = numeroOuNulo(completo.userId); mudou = true; }
+        if (mudou) carregarCategorias();
+      }, function () {});
+    }
+  }
+
+  /** Id numérico da Kentro (fila ou usuário); vazio, zero ou inválido = null. */
+  function numeroOuNulo(v) {
+    var n = Number(v);
+    return v != null && v !== '' && n > 0 && Math.floor(n) === n ? n : null;
   }
 
   function abrirChat(c) {
@@ -1775,7 +1822,7 @@
       return;
     }
     var base = c.contact || {};
-    chat = { id: id, nome: base.name || '', telefone: String(base.phone || '').replace(/\D/g, '') };
+    chat = { id: id, nome: base.name || '', telefone: String(base.phone || '').replace(/\D/g, ''), fila: numeroOuNulo(c.queueId), atendente: numeroOuNulo(c.userId) };
     $('bloco-demo').hidden = !demo;
     carregarCategorias();
     verificarCarrossel();

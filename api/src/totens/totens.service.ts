@@ -23,6 +23,8 @@ export interface TotemAdmin {
   nome: string;
   url: string;
   lojaRetiradaId: string;
+  /** Loja com unidades (filiais): a unidade do totem. null = a padrão. */
+  unidadeId: string | null;
   /** A loja de retirada (null = foi apagada da configuração: o totem não vende até escolher outra). */
   loja: LojaRetirada | null;
   ativo: boolean;
@@ -73,16 +75,19 @@ export class TotensService {
     if ((await this.prisma.totem.count({ where: { lojaId } })) >= MAX_TOTENS) {
       throw new ErroApi(400, 'LIMITE_TOTENS', `A loja pode ter até ${MAX_TOTENS} totens.`);
     }
-    const totem = await this.prisma.totem.create({ data: { lojaId, nome, codigo: novoCodigo(), lojaRetiradaId: dto.lojaRetiradaId } });
+    const unidadeId = await this.unidadeValida(lojaId, dto.unidadeId);
+    const totem = await this.prisma.totem.create({ data: { lojaId, nome, codigo: novoCodigo(), lojaRetiradaId: dto.lojaRetiradaId, unidadeId } });
     return this.paraAdmin(totem, lojas);
   }
 
   async atualizar(lojaId: string, id: string, dto: AtualizarTotemDto): Promise<TotemAdmin> {
     await this.daLoja(lojaId, id);
     const lojas = dto.lojaRetiradaId !== undefined ? await this.lojaValida(lojaId, dto.lojaRetiradaId) : (await this.configLoja.obter(lojaId)).lojasRetirada;
+    const unidadeId = dto.unidadeId !== undefined ? await this.unidadeValida(lojaId, dto.unidadeId) : undefined;
     const totem = await this.prisma.totem.update({
       where: { id },
       data: {
+        ...(unidadeId !== undefined ? { unidadeId } : {}),
         ...(dto.nome !== undefined ? { nome: this.nomeValido(dto.nome) } : {}),
         ...(dto.lojaRetiradaId !== undefined ? { lojaRetiradaId: dto.lojaRetiradaId } : {}),
         ...(dto.ativo !== undefined ? { ativo: dto.ativo } : {}),
@@ -149,6 +154,15 @@ export class TotensService {
     return semLoja;
   }
 
+  /** Unidade da própria loja; vazio = a padrão (null). */
+  private async unidadeValida(lojaId: string, unidadeId: string | undefined): Promise<string | null> {
+    const id = (unidadeId ?? '').trim();
+    if (!id) return null;
+    const existe = /^[0-9a-f-]{36}$/i.test(id) && (await this.prisma.unidadeLoja.count({ where: { id, lojaId } })) > 0;
+    if (!existe) throw new ErroApi(400, 'ENTRADA_INVALIDA', 'Escolha uma das unidades (filiais) da loja.');
+    return id;
+  }
+
   private nomeValido(nome: string): string {
     const limpo = nome.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim();
     if (!limpo) throw new ErroApi(400, 'ENTRADA_INVALIDA', 'Dê um nome ao totem (ex.: Totem da entrada).');
@@ -175,6 +189,7 @@ export class TotensService {
       nome: t.nome,
       url: `${this.config.urlPublica}/totem/${t.codigo}`,
       lojaRetiradaId: t.lojaRetiradaId,
+      unidadeId: t.unidadeId,
       loja: lojas.find((l) => l.id === t.lojaRetiradaId) ?? null,
       ativo: t.ativo,
       impressora: t.impressora as ModoImpressao,

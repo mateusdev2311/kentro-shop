@@ -152,7 +152,7 @@ describe('painel do atendimento — montar link e pedidos anteriores', () => {
     await montar();
     tela.preencher('montar-busca', 'tinta');
     await tela.clicar('btn-buscar');
-    expect(tela.chamadas.some((c) => c.url === 'https://api.teste/v1/loja/catalogo/produtos?busca=tinta')).toBe(true);
+    expect(tela.chamadas.some((c) => c.url === 'https://api.teste/v1/loja/catalogo/produtos?busca=tinta&atendente=7')).toBe(true);
     expect(tela.texto('montar-resultados')).toContain('Porcelanato Bege');
     // Variação esgotada não aparece para escolher.
     const opcoes = [...tela.document.querySelectorAll('[data-variacao="T1"] option')].map((o) => o.textContent);
@@ -326,12 +326,23 @@ describe('painel do atendimento — sessão do catálogo', () => {
     tela.respostas[rota(55)] = tela.respostas['POST /v1/sessoes'];
     await tela.clicar('btn-gerar');
     const post = tela.chamadas.find((c) => c.method === 'POST')!;
-    expect(JSON.parse(post.body!)).toEqual({ chatId: '55', nome: 'Ana Souza', telefone: '5538988887777' });
+    // Sem dono no atendimento, o atendente é quem está no painel (escolhe a filial na loja com filiais).
+    expect(JSON.parse(post.body!)).toEqual({ chatId: '55', nome: 'Ana Souza', telefone: '5538988887777', atendenteId: 7 });
     expect(tela.visivel('com-sessao')).toBe(true);
     expect(tela.valor('link')).toBe('https://shop.teste/c/tok123');
     expect(tela.texto('status-sessao')).toBe('Link enviado');
     expect(tela.copiados).toEqual(['https://shop.teste/c/tok123']);
     expect(toastsDaTela()).toEqual(['Link copiado. Cole na conversa para enviar ao cliente.']);
+  });
+
+  it('loja com filiais: o link leva o atendente dono do atendimento (não quem olha) e a fila', async () => {
+    await montar({
+      chat: { id: 58, userId: 12, queueId: 3, contact: { name: 'Bia', phone: '5538911112222' } },
+      respostas: { [rota(58)]: semSessao, 'POST /v1/sessoes': { status: 201, body: sessao({ status: 'link_enviado', itens: [], abertaEm: null }) } },
+    });
+    await tela.clicar('btn-gerar');
+    const post = tela.chamadas.find((c) => c.method === 'POST')!;
+    expect(JSON.parse(post.body!)).toMatchObject({ chatId: '58', atendenteId: 12, fila: 3 });
   });
 
   it('pré-cadastro: envia e-mail, documento e endereço do contato da Kentro ao gerar o link', async () => {
@@ -359,6 +370,7 @@ describe('painel do atendimento — sessão do catálogo', () => {
     const post = tela.chamadas.find((c) => c.method === 'POST')!;
     expect(JSON.parse(post.body!)).toEqual({
       chatId: '56',
+      atendenteId: 7,
       nome: 'Ana Souza',
       telefone: '5538988887777',
       email: 'ana@x.com',

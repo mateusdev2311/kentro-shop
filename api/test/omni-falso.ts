@@ -31,11 +31,13 @@ export interface OpcoesTela {
   /** Corpo devolvido como está (status 200), em vez das respostas simuladas. */
   corpoCru?: string;
   /** Atendimento aberto (omni.chats.getSelected); padrão: nenhum. */
-  chat?: { id: number | string; queueId?: number; contactId?: number; contact?: { name?: string; phone?: string } } | null;
+  chat?: { id: number | string; queueId?: number; userId?: number; contactId?: number; contact?: { name?: string; phone?: string } } | null;
   /** Atendimentos completos por id (omni.chats.get); padrão: o chat aberto. */
   chatsPorId?: Record<string, { id: number | string; queueId?: number }>;
   /** Filas da instância (omni.queues.list). Ausente = SDK sem queues. */
   filas?: { id: number; name: string }[];
+  /** Usuários da instância (omni.users.list). Ausente = SDK sem users. */
+  usuarios?: { id: number; name: string }[];
   /** Contatos por id (omni.contacts.get). */
   contatos?: Record<string, { name?: string; phone?: string }>;
   /** Intervalo da consulta periódica do painel, para o teste não esperar 5 s. */
@@ -130,6 +132,7 @@ export async function montarTela(arquivo: string, opcoes: OpcoesTela): Promise<T
       get: (id: number | string) => Promise.resolve(opcoes.chatsPorId?.[String(id)] ?? opcoes.chat ?? null),
     },
     ...(opcoes.filas ? { queues: { list: () => Promise.resolve(opcoes.filas!.map((f) => ({ ...f }))) } } : {}),
+    ...(opcoes.usuarios ? { users: { list: () => Promise.resolve(opcoes.usuarios!.map((u) => ({ ...u }))) } } : {}),
     ...(opcoes.produtos ? { products: { list: () => Promise.resolve(opcoes.produtos!.map((p) => ({ ...p }))) } } : {}),
     data: {
       request: (recurso: string) =>

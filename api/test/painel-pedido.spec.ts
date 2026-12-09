@@ -122,7 +122,7 @@ describe('painel do atendimento — fechar o pedido pelo painel e acompanhar na 
       await escolherDois();
       await tela.clicar('btn-enviar-carrossel');
       await tela.esperar(5);
-      expect(corpo('POST', '/v1/sessoes/carrossel')).toEqual({ chatId: '57', telefone: '5538988887777', nome: 'Ana Souza', produtoIds: ['101', '102'] });
+      expect(corpo('POST', '/v1/sessoes/carrossel')).toEqual({ chatId: '57', telefone: '5538988887777', nome: 'Ana Souza', produtoIds: ['101', '102'], atendenteId: 7 });
       expect(tela.texto('montar-aviso')).toBe('Carrossel com 2 produtos enviado para o cliente.');
       expect(tela.visivel('montar-vazio')).toBe(true);
     });

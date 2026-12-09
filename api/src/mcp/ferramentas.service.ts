@@ -97,6 +97,11 @@ const ESQUEMA_ITENS = {
 
 // Texto, não união de tipos: alguns provedores de modelo recusam ["string", "integer"]. Número também é aceito.
 const CHAT_ID = { type: 'string', description: 'ID deste atendimento na Kentro (está no contexto da assistente).' };
+/** Nas consultas ao catálogo: com o atendimento, a loja com filiais mostra o estoque e o preço da filial dele. */
+const CHAT_ID_OPCIONAL = {
+  type: 'string',
+  description: 'Opcional: ID deste atendimento na Kentro. Em loja com filiais, mostra o estoque e o preço da filial do atendimento.',
+};
 
 export const FERRAMENTAS: DefinicaoFerramenta[] = [
   {
@@ -112,6 +117,7 @@ export const FERRAMENTAS: DefinicaoFerramenta[] = [
         busca: { type: 'string', description: 'Tipo de peça, modelo ou marca, sem cor e sem tamanho (ex.: "polo", "bermuda sarja", "BSS").' },
         categoria_id: { type: 'string', description: 'id de listar_categorias.' },
         pagina: { type: 'integer', minimum: 1, description: 'Padrão 1.' },
+        chat_id: CHAT_ID_OPCIONAL,
       },
     },
     annotations: { readOnlyHint: true },
@@ -122,7 +128,7 @@ export const FERRAMENTAS: DefinicaoFerramenta[] = [
     description: 'Ficha completa de um produto: descrição, fotos, todas as variações com preço e estoque, e produtos para comprar junto.',
     inputSchema: {
       type: 'object',
-      properties: { produto_id: { type: 'string', description: 'produto_id de buscar_produtos.' } },
+      properties: { produto_id: { type: 'string', description: 'produto_id de buscar_produtos.' }, chat_id: CHAT_ID_OPCIONAL },
       required: ['produto_id'],
     },
     annotations: { readOnlyHint: true },
@@ -131,7 +137,7 @@ export const FERRAMENTAS: DefinicaoFerramenta[] = [
     name: 'listar_categorias',
     title: 'Categorias',
     description: 'Categorias do catálogo (id e nome), para buscar por categoria ou gerar um link de uma categoria.',
-    inputSchema: { type: 'object', properties: {} },
+    inputSchema: { type: 'object', properties: { chat_id: CHAT_ID_OPCIONAL } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -387,9 +393,9 @@ export class FerramentasMcpService {
       case 'buscar_produtos':
         return this.buscar(loja.id, args);
       case 'detalhes_produto':
-        return this.detalhes(loja.id, obrigatorio(args, 'produto_id', 100));
+        return this.detalhes(loja.id, obrigatorio(args, 'produto_id', 100), args);
       case 'listar_categorias':
-        return this.categorias(loja.id);
+        return this.categorias(loja.id, args);
       case 'info_loja':
         return this.infoLoja(loja);
       case 'gerar_link_catalogo':
@@ -415,14 +421,21 @@ export class FerramentasMcpService {
     return (p) => !ocultas.size || !p.categoriaIds.length || p.categoriaIds.some((c) => !ocultas.has(c));
   }
 
+  /** Loja com unidades (filiais): a unidade do link do atendimento (chat_id). null = a padrão. */
+  private async unidadeDoAtendimento(lojaId: string, args: Record<string, unknown>): Promise<string | null> {
+    const chatId = texto(args.chat_id, 64);
+    return chatId ? this.sessoes.unidadeDoAtendimento(lojaId, chatId) : null;
+  }
+
   private async buscar(lojaId: string, args: Record<string, unknown>): Promise<string> {
     const config = await this.configLoja.obter(lojaId);
+    const unidadeId = await this.unidadeDoAtendimento(lojaId, args);
     const pagina = Math.max(1, Math.min(Number.parseInt(texto(args.pagina, 4), 10) || 1, 500));
     const busca = texto(args.busca, 100) || undefined;
     const categoriaId = texto(args.categoria_id, 50) || undefined;
     if (categoriaId && config.categoriasOcultas.includes(categoriaId)) return 'Esta categoria não está disponível para os clientes.';
-    if (categoriaId) await this.categoriaExiste(lojaId, categoriaId);
-    const lista = await this.catalogo.listarProdutos(lojaId, { busca, categoriaId, pagina });
+    if (categoriaId) await this.categoriaExiste(lojaId, categoriaId, unidadeId);
+    const lista = await this.catalogo.listarProdutos(lojaId, { busca, categoriaId, pagina }, null, unidadeId);
     const itens = lista.itens.filter(this.visivel(config));
     if (!itens.length) {
       return pagina > 1
@@ -436,8 +449,9 @@ export class FerramentasMcpService {
     return [...avisoSemPreco(config.mostrarPrecos), cabeca, '', ...itens.map((p, i) => resumoDoProduto(p, config.mostrarPrecos, inicio + i + 1))].join('\n');
   }
 
-  private async detalhes(lojaId: string, id: string): Promise<string> {
-    const [config, p] = await Promise.all([this.configLoja.obter(lojaId), this.catalogo.obterProduto(lojaId, id)]);
+  private async detalhes(lojaId: string, id: string, args: Record<string, unknown> = {}): Promise<string> {
+    const unidadeId = await this.unidadeDoAtendimento(lojaId, args);
+    const [config, p] = await Promise.all([this.configLoja.obter(lojaId), this.catalogo.obterProduto(lojaId, id, unidadeId)]);
     if (!this.visivel(config)(p)) return 'Produto não encontrado.';
     const mostrar = config.mostrarPrecos;
     const linhas = [...avisoSemPreco(mostrar), `${p.nome}${p.regras?.selo ? ` [${p.regras.selo}]` : ''}`, `produto_id ${p.id} · SKU ${p.sku} · vendido por ${unidade(p.unidade, 1)}`];
@@ -457,8 +471,9 @@ export class FerramentasMcpService {
     return linhas.join('\n');
   }
 
-  private async categorias(lojaId: string): Promise<string> {
-    const [config, todas] = await Promise.all([this.configLoja.obter(lojaId), this.catalogo.listarCategorias(lojaId)]);
+  private async categorias(lojaId: string, args: Record<string, unknown> = {}): Promise<string> {
+    const unidadeId = await this.unidadeDoAtendimento(lojaId, args);
+    const [config, todas] = await Promise.all([this.configLoja.obter(lojaId), this.catalogo.listarCategorias(lojaId, null, unidadeId)]);
     const ocultas = new Set(config.categoriasOcultas);
     const visiveis = todas.filter((c) => !ocultas.has(c.id));
     if (!visiveis.length) return 'Esta loja não tem categorias. Use buscar_produtos com palavras do nome.';
@@ -499,8 +514,9 @@ export class FerramentasMcpService {
     const categoriaId = produtoIds.length ? '' : texto(args.categoria_id, 50);
     const busca = produtoIds.length ? '' : texto(args.busca, 100);
     const mostrarPrecos = booleano(args.mostrar_precos);
-    if (categoriaId) await this.categoriaExiste(lojaId, categoriaId);
-    const itens = await this.resolver(lojaId, itensDe(args.itens, 1));
+    const unidadeId = await this.unidadeDoAtendimento(lojaId, args);
+    if (categoriaId) await this.categoriaExiste(lojaId, categoriaId, unidadeId);
+    const itens = await this.resolver(lojaId, itensDe(args.itens, 1), unidadeId);
     const filtro: FiltroLink | undefined =
       produtoIds.length || categoriaId || busca
         ? { ...(produtoIds.length ? { produtoIds } : {}), ...(categoriaId ? { categoriaId } : {}), ...(busca ? { busca } : {}) }
@@ -560,7 +576,7 @@ export class FerramentasMcpService {
     const sessao = await this.aberta(lojaId, obrigatorio(args, 'chat_id', 64));
     const pedidos = itensDe(args.itens, 1);
     if (!pedidos.length) throw new Recusa('Informe os itens.');
-    const itens = await this.resolver(lojaId, pedidos);
+    const itens = await this.resolver(lojaId, pedidos, sessao.unidadeId);
     const r = await this.carrinho.adicionarPeloAtendente(lojaId, sessao.id, itens, 'ia');
     return this.respostaDoCarrinho(lojaId, r.sessao, r.avisos);
   }
@@ -602,9 +618,9 @@ export class FerramentasMcpService {
    * Variação pelo nome ("Preto / G") → id, conferida palavra a palavra. Nome que não existe volta como recusa com as
    * opções válidas, em vez de cair numa variação parecida.
    */
-  private async resolver(lojaId: string, itens: ItemPedido[]): Promise<ItemPedidoDto[]> {
+  private async resolver(lojaId: string, itens: ItemPedido[], unidadeId: string | null = null): Promise<ItemPedidoDto[]> {
     const comNome = itens.filter((i) => i.variacaoNome);
-    const produtos = comNome.length ? await this.catalogo.obterVarios(lojaId, comNome.map((i) => i.produtoId)) : new Map<string, Produto | null>();
+    const produtos = comNome.length ? await this.catalogo.obterVarios(lojaId, comNome.map((i) => i.produtoId), { unidadeId }) : new Map<string, Produto | null>();
     return itens.map((i) => {
       const produto = i.variacaoNome ? produtos.get(i.produtoId) : null;
       // Produto sumido ou sem variações: o carrinho decide (e avisa).
@@ -617,8 +633,8 @@ export class FerramentasMcpService {
     });
   }
 
-  private async categoriaExiste(lojaId: string, categoriaId: string): Promise<void> {
-    const todas = await this.catalogo.listarCategorias(lojaId);
+  private async categoriaExiste(lojaId: string, categoriaId: string, unidadeId: string | null = null): Promise<void> {
+    const todas = await this.catalogo.listarCategorias(lojaId, null, unidadeId);
     if (!todas.some((c) => c.id === categoriaId)) {
       throw new Recusa(`A categoria ${categoriaId} não existe. Use listar_categorias para ver os ids, ou busque só por palavras (sem categoria_id).`);
     }

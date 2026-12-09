@@ -279,7 +279,7 @@ describe('conector ERP Automatiza (API de e-commerce)', () => {
       });
       expect(corpo.cliente).not.toHaveProperty('documento');
       // Sem o endereço da loja, a retirada não vai (o pedido segue para o atendente).
-      expect(() => corpoDoPedido(totem, config())).toThrow(/endereço da loja/);
+      expect(() => corpoDoPedido(totem, config())).toThrow(/endereço da filial/);
     });
 
     it('envia o pedido e devolve o código do ERP; reenvio (200) devolve o mesmo código', async () => {
@@ -360,14 +360,27 @@ describe('conector ERP Automatiza (API de e-commerce)', () => {
   });
 
   describe('credenciais e conexão', () => {
-    it('confere a chave (GUID), o CNPJ e a configuração do pedido', () => {
+    it('integração: confere a configuração da rede (pedido e catálogo); a unidade: a chave (GUID), o CNPJ e o endereço da filial', () => {
       const validar = (c: Record<string, string>) => conectorAutomatizaApi.validarCredenciais!({ ...CREDENCIAIS, ...c });
+      const unidade = (c: Record<string, string>) => conectorAutomatizaApi.validarUnidade!({ ...CREDENCIAIS, ...c });
       expect(validar({})).toBeNull();
-      expect(validar({ api_key: 'chave errada' })).toMatch(/formato/);
-      expect(validar({ cnpj: '11.222.333/0001-82' })).toMatch(/CNPJ/);
       expect(validar({ condicao_pix: 'PIX' })).toMatch(/código numérico/);
-      expect(validar({ retirada_cep: '39400-001' })).toMatch(/rua, bairro e cidade/);
       expect(validar({ plataforma: 'Marketplace' })).toMatch(/opções/);
+      expect(unidade({})).toBeNull();
+      expect(unidade({ api_key: 'chave errada' })).toMatch(/formato/);
+      expect(unidade({ cnpj: '11.222.333/0001-82' })).toMatch(/CNPJ/);
+      expect(unidade({ retirada_cep: '39400-001' })).toMatch(/rua, bairro e cidade/);
+    });
+
+    it('CNPJ e chave são da unidade (filial); a integração tem o endereço e o que vale para a rede toda', () => {
+      const daIntegracao = conectorAutomatizaApi.camposDeCredencial.map((c) => c.chave);
+      const daUnidade = conectorAutomatizaApi.camposDeUnidade!.map((c) => c.chave);
+      expect(daIntegracao).toEqual(expect.arrayContaining(['url_api', 'plataforma', 'condicao_dinheiro', 'ftp_host']));
+      expect(daIntegracao).not.toEqual(expect.arrayContaining(['cnpj']));
+      expect(daUnidade).toEqual(['cnpj', 'api_key', 'retirada_cep', 'retirada_logradouro', 'retirada_numero', 'retirada_bairro', 'retirada_cidade', 'retirada_uf']);
+      // Nenhum exemplo de cliente real nas ajudas.
+      const ajudas = [...conectorAutomatizaApi.camposDeCredencial, ...conectorAutomatizaApi.camposDeUnidade!].map((c) => c.ajuda ?? '').join(' ');
+      expect(ajudas).not.toMatch(/biomax|245/i);
     });
 
     it('CNPJ: dígitos verificadores', () => {

@@ -300,7 +300,13 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .84em; word-break: break-all;
   }
   .totens-lista .totem-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .totens-lista .totem-acoes select { width: auto; max-width: 240px; }  .lista-simples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .totens-lista .totem-acoes select { width: auto; max-width: 240px; }
+  #lista-unidades .totem-nome small { display: block; }
+  .un-opcional { margin-top: 14px; }
+  .un-opcional summary { cursor: pointer; font-weight: 600; }
+  .un-opcional .lista-simples { margin-top: 8px; }
+  #bloco-unidades { max-width: 760px; margin-top: 18px; }
+  #form-unidade { margin-top: 12px; padding: 16px; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); }  .lista-simples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
   .lista-simples label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 12px; font-weight: 400; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); cursor: pointer; }
   .lista-simples label:has(input:checked) { background: var(--ks-superficie); color: var(--ext-color-text-muted); }
   .lista-simples li.muted { grid-column: 1 / -1; }
@@ -478,6 +484,38 @@
         <label for="plataforma">Plataforma</label>
         <select id="plataforma"></select>
         <div id="campos"></div>
+      </div>
+      <div id="bloco-unidades" hidden>
+        <h3>Unidades (filiais)</h3>
+        <span class="ajuda">Cada filial tem o seu CNPJ e a sua chave de integração. O catálogo, o preço e o estoque mostrados são os da filial, e o pedido entra no sistema dela. Você escolhe os atendentes de cada filial: o atendimento de um deles usa a filial dele. Atendente sem filial usa a filial padrão.</span>
+        <p id="unidades-aviso" class="muted" hidden></p>
+        <ul id="lista-unidades" class="totens-lista"></ul>
+        <div id="form-unidade" class="formulario" hidden>
+          <h3 id="form-unidade-titulo">Nova filial</h3>
+          <label for="un-nome">Nome da filial *</label>
+          <input id="un-nome" maxlength="80" autocomplete="off" placeholder="Ex.: Filial Centro">
+          <div id="campos-unidade"></div>
+          <div id="un-bloco-atendentes">
+            <label>Atendentes desta filial</label>
+            <ul id="un-atendentes" class="lista-simples"></ul>
+            <span class="ajuda">Os atendimentos desses atendentes usam o catálogo e o estoque desta filial, e o pedido entra no sistema dela. Cada atendente atende uma filial só.</span>
+          </div>
+          <details id="un-bloco-filas" class="un-opcional">
+            <summary>Filas desta filial (opcional)</summary>
+            <span class="ajuda">Só para os links criados pela IA ou pela URA antes de um atendente assumir a conversa: o atendimento numa dessas filas usa esta filial. O atendente, quando houver, sempre decide.</span>
+            <ul id="un-filas" class="lista-simples"></ul>
+          </details>
+          <div class="grupo-interruptores">
+            <label class="interruptor"><input type="checkbox" id="un-padrao"><span><strong>Filial padrão</strong>
+              <small class="ajuda">Usada nos atendimentos de quem não é de nenhuma filial, nos links da IA sem atendente e nos totens sem filial escolhida.</small></span></label>
+          </div>
+          <div class="acoes">
+            <button type="button" class="principal" id="btn-salvar-unidade">Salvar filial</button>
+            <button type="button" class="suave" id="btn-cancelar-unidade">Cancelar</button>
+          </div>
+        </div>
+        <div class="acoes"><button type="button" class="suave" id="btn-nova-unidade">Adicionar filial</button></div>
+        <p id="resultado-unidades" class="resultado"></p>
       </div>
       <div id="bloco-kentro" class="sincronizar" hidden>
         <span class="bolha"><svg class="ic"><use href="#i-sincronizar"/></svg></span>
@@ -1352,32 +1390,38 @@
     mostrarEstadosDaFonte(conector);
     if (oauth) mostrarEstadoOAuth(conector);
     conector.camposDeCredencial.forEach(function (campo) {
-      var rotulo = el('label', campo.rotulo + (campo.obrigatorio ? ' *' : ''));
-      rotulo.setAttribute('for', 'campo-' + campo.chave);
-      var entrada;
-      if (campo.tipo === 'select') {
-        entrada = document.createElement('select');
-        (campo.opcoes || []).forEach(function (o) {
-          var opcao = document.createElement('option');
-          opcao.value = o.valor;
-          opcao.textContent = o.rotulo;
-          entrada.appendChild(opcao);
-        });
-        // Sem valor gravado: fica a primeira opção (o padrão do conector).
-        if (valores && valores[campo.chave]) entrada.value = valores[campo.chave];
-        entrada.addEventListener('change', function () { estado.alterado = true; });
-      } else {
-        entrada = document.createElement('input');
-        entrada.type = campo.tipo === 'segredo' ? 'password' : campo.tipo === 'url' ? 'url' : 'text';
-        entrada.autocomplete = 'off';
-        entrada.value = (valores && valores[campo.chave]) || '';
-        entrada.addEventListener('input', function () { estado.alterado = true; });
-      }
-      entrada.id = 'campo-' + campo.chave;
-      alvo.appendChild(rotulo);
-      alvo.appendChild(entrada);
-      if (campo.ajuda) alvo.appendChild(el('span', campo.ajuda, 'ajuda'));
+      desenharCampo(alvo, campo, valores && valores[campo.chave], 'campo-', function () { estado.alterado = true; });
     });
+    mostrarUnidades(conector);
+  }
+
+  /** Um campo de credencial declarado pelo conector (texto, segredo, URL ou lista de opções). */
+  function desenharCampo(alvo, campo, valor, prefixo, aoMudar) {
+    var rotulo = el('label', campo.rotulo + (campo.obrigatorio ? ' *' : ''));
+    rotulo.setAttribute('for', prefixo + campo.chave);
+    var entrada;
+    if (campo.tipo === 'select') {
+      entrada = document.createElement('select');
+      (campo.opcoes || []).forEach(function (o) {
+        var opcao = document.createElement('option');
+        opcao.value = o.valor;
+        opcao.textContent = o.rotulo;
+        entrada.appendChild(opcao);
+      });
+      // Sem valor gravado: fica a primeira opção (o padrão do conector).
+      if (valor) entrada.value = valor;
+      entrada.addEventListener('change', aoMudar);
+    } else {
+      entrada = document.createElement('input');
+      entrada.type = campo.tipo === 'segredo' ? 'password' : campo.tipo === 'url' ? 'url' : 'text';
+      entrada.autocomplete = 'off';
+      entrada.value = valor || '';
+      entrada.addEventListener('input', aoMudar);
+    }
+    entrada.id = prefixo + campo.chave;
+    alvo.appendChild(rotulo);
+    alvo.appendChild(entrada);
+    if (campo.ajuda) alvo.appendChild(el('span', campo.ajuda, 'ajuda'));
   }
 
   /** Situação da cópia do catálogo e das fotos, lida da API. Sem conexão, espera ela voltar. */
@@ -1481,6 +1525,16 @@
     salvar().then(function (ok) {
       botao.disabled = false;
       if (!ok) return;
+      if (integracaoBancoSalva() && conectorAtual().camposDeUnidade) {
+        return lerUnidades().then(function () {
+          if (!estado.unidades.length) {
+            mostrarResultado('Integração salva. Agora cadastre as filiais (o CNPJ e a chave de cada uma) logo abaixo.');
+            return;
+          }
+          mostrarResultado('Integração salva. Lendo os produtos das filiais…');
+          return sincronizarBanco();
+        });
+      }
       if (integracaoBancoSalva()) {
         mostrarResultado('Integração salva. Lendo os produtos do ERP…');
         return sincronizarBanco();
@@ -1710,6 +1764,9 @@
 
   function mostrarEstadoBanco(conector) {
     mostrarAjudaBanco(conector);
+    if (conector.camposDeUnidade) {
+      $('banco-ajuda').textContent += ' Com filiais, cada uma tem a sua cópia: aqui aparece a da filial padrão, e "Sincronizar agora" lê todas.';
+    }
     if (!integracaoBancoSalva()) {
       $('banco-estado').textContent = 'Salve a integração para buscar os produtos do ERP.';
       return Promise.resolve(null);
@@ -1754,6 +1811,322 @@
   $('btn-sincronizar-banco').addEventListener('click', function () {
     var pronto = integracaoBancoSalva() && !estado.alterado ? Promise.resolve(true) : salvar();
     pronto.then(function (ok) { if (ok) sincronizarBanco(); });
+  });
+
+  // ── Unidades (filiais): o CNPJ e a chave de cada filial, ligadas às filas da Kentro ──
+  // Só para conectores que declaram camposDeUnidade (ex.: API da Automatiza). Cada filial tem a sua cópia do catálogo.
+  estado.unidades = [];
+  var unidadeEditando = null; // a filial em edição; null = nova
+  var filasKentro = null;     // promessa das filas da Kentro (omni.queues.list), lida uma vez
+
+  function lerFilasKentro() {
+    if (filasKentro) return filasKentro;
+    if (!omni.queues || !omni.queues.list) return Promise.resolve([]);
+    filasKentro = Promise.resolve(omni.queues.list()).then(function (filas) {
+      return (filas || []).map(function (f) {
+        var id = Number(f && (f.id != null ? f.id : f.queueId));
+        return id ? { id: id, nome: f.name || f.nome || f.description || 'Fila ' + id } : null;
+      }).filter(Boolean);
+    }, function () {
+      filasKentro = null; // tenta de novo na próxima vez
+      return [];
+    });
+    return filasKentro;
+  }
+
+  var usuariosKentro = null; // promessa dos usuários da Kentro (omni.users.list), lida uma vez
+
+  function lerUsuariosKentro() {
+    if (usuariosKentro) return usuariosKentro;
+    if (!omni.users || !omni.users.list) return Promise.resolve([]);
+    usuariosKentro = Promise.resolve(omni.users.list()).then(function (lista) {
+      return (lista || []).map(function (u) {
+        var id = Number(u && u.id);
+        return id > 0 ? { id: id, nome: u.name || u.nome || u.email || 'Usuário ' + id } : null;
+      }).filter(Boolean).sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
+    }, function () {
+      usuariosKentro = null; // tenta de novo na próxima vez
+      return [];
+    });
+    return usuariosKentro;
+  }
+
+  /** Nome de uma fila (ou usuário) da Kentro pelo id; sem ele na lista, "Fila 7". */
+  function nomeDaFila(filas, id, prefixo) {
+    for (var i = 0; i < filas.length; i++) if (filas[i].id === id) return filas[i].nome;
+    return (prefixo || 'Fila ') + id;
+  }
+
+  /** O conector da integração gravada (não o escolhido na tela e ainda não salvo). */
+  function conectorSalvo() {
+    var plataforma = estado.integracao && estado.integracao.plataforma;
+    for (var i = 0; i < estado.conectores.length; i++) if (estado.conectores[i].id === plataforma) return estado.conectores[i];
+    return null;
+  }
+
+  function integracaoComUnidades() {
+    var conector = conectorAtual();
+    return !!(conector && conector.camposDeUnidade && estado.integracao && estado.integracao.plataforma === conector.id);
+  }
+
+  function avisoUnidades(texto) {
+    $('unidades-aviso').textContent = texto;
+    $('unidades-aviso').hidden = !texto;
+  }
+
+  function resultadoUnidades(texto) { $('resultado-unidades').textContent = texto; }
+
+  /** "11222333000181" -> "11.222.333/0001-81". */
+  function formatarCnpj(cnpj) {
+    var d = String(cnpj || '').replace(/\D/g, '');
+    return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : String(cnpj || '');
+  }
+
+  function mostrarUnidades(conector) {
+    var bloco = $('bloco-unidades');
+    bloco.hidden = !conector || !conector.camposDeUnidade;
+    fecharFormUnidade();
+    resultadoUnidades('');
+    if (bloco.hidden) return Promise.resolve();
+    if (!integracaoComUnidades()) {
+      estado.unidades = [];
+      limpar($('lista-unidades'));
+      avisoUnidades('Salve a integração para cadastrar as filiais.');
+      $('btn-nova-unidade').disabled = true;
+      return Promise.resolve();
+    }
+    $('btn-nova-unidade').disabled = false;
+    if (!online) {
+      avisoUnidades('Aguardando a conexão com o Kentro Shop…');
+      return Promise.resolve();
+    }
+    return lerUnidades();
+  }
+
+  var versaoUnidades = 0;
+  function lerUnidades() {
+    var versao = ++versaoUnidades;
+    return Promise.all([api('/v1/loja/unidades'), lerFilasKentro(), lerUsuariosKentro()]).then(function (r) {
+      if (versao !== versaoUnidades) return;
+      estado.unidades = r[0] || [];
+      var lista = $('lista-unidades');
+      limpar(lista);
+      avisoUnidades(estado.unidades.length ? '' : 'Nenhuma filial cadastrada. Cadastre ao menos uma para o catálogo e os pedidos funcionarem.');
+      estado.unidades.forEach(function (u) { lista.appendChild(linhaDaUnidade(u, r[1], r[2])); });
+    }, function (erro) {
+      if (versao === versaoUnidades) avisoUnidades(mensagemDeErro(erro));
+    });
+  }
+
+  var ESTADOS_UNIDADE = { ok: 'Conectada', erro: 'O último teste falhou', pendente: 'Ainda não testada' };
+
+  function linhaDaUnidade(u, filas, usuarios) {
+    var item = el('li');
+    item.setAttribute('data-unidade', u.id);
+    var nome = el('div', null, 'totem-nome');
+    nome.appendChild(el('strong', u.nome + (u.padrao ? ' (padrão)' : '')));
+    var partes = [];
+    if (u.credenciais && u.credenciais.cnpj) partes.push('CNPJ ' + formatarCnpj(u.credenciais.cnpj));
+    var atendentes = u.atendentes || [];
+    partes.push(atendentes.length ? 'Atendentes: ' + atendentes.map(function (a) { return nomeDaFila(usuarios, a, 'Usuário '); }).join(', ') : 'Sem atendente');
+    if (u.filas.length) partes.push('Filas: ' + u.filas.map(function (f) { return nomeDaFila(filas, f); }).join(', '));
+    partes.push((ESTADOS_UNIDADE[u.status] || u.status) + (u.status === 'erro' && u.ultimoErro ? ': ' + u.ultimoErro : ''));
+    nome.appendChild(el('small', partes.join(' · ')));
+    var catalogo = el('small', 'Lendo a situação do catálogo…');
+    nome.appendChild(catalogo);
+    item.appendChild(nome);
+    api('/v1/loja/catalogo-sincronizado?unidade=' + encodeURIComponent(u.id)).then(function (e) {
+      catalogo.textContent = 'Catálogo: ' + textoEstadoBanco(e);
+    }, function () { catalogo.textContent = ''; });
+
+    var acoes = el('div', null, 'totem-acoes');
+    function botao(texto, classe, aoClicar) {
+      var b = el('button', texto, classe);
+      b.type = 'button';
+      b.addEventListener('click', function () { aoClicar(b); });
+      acoes.appendChild(b);
+      return b;
+    }
+    botao('Testar', 'suave', function (b) {
+      b.disabled = true;
+      resultadoUnidades('Testando a filial ' + u.nome + '…');
+      api('/v1/loja/unidades/' + u.id + '/testar', { method: 'POST' }).then(function (r) {
+        resultadoUnidades(r.ok ? 'Filial ' + u.nome + ' conectada' + (r.nomeLoja ? ' (' + r.nomeLoja + ').' : '.') : 'A filial ' + u.nome + ' não conectou: ' + r.mensagem);
+      }, function (erro) {
+        resultadoUnidades(mensagemDeErro(erro));
+      }).then(function () { b.disabled = false; return lerUnidades(); });
+    });
+    botao('Sincronizar', 'suave', function (b) {
+      b.disabled = true;
+      catalogo.textContent = 'Lendo os produtos da filial… pode levar alguns segundos.';
+      sincronizarUnidade(u).then(function (texto) {
+        catalogo.textContent = texto;
+        b.disabled = false;
+      });
+    });
+    botao('Editar', 'suave', function () { abrirFormUnidade(u); });
+    botao('Remover', 'perigo', function (b) {
+      confirmarAutomacao('Remover filial', 'A filial "' + u.nome + '" sai do Kentro Shop: a cópia do catálogo dela é apagada e os atendimentos das filas dela passam a usar a filial padrão. Os pedidos já enviados continuam no sistema da loja.', 'Remover').then(function (r) {
+        if (!r || !r.confirmed) return;
+        b.disabled = true;
+        api('/v1/loja/unidades/' + u.id, { method: 'DELETE' }).then(function () {
+          resultadoUnidades('Filial ' + u.nome + ' removida.');
+          if (unidadeEditando === u.id) fecharFormUnidade();
+          mostrarEstadoBanco(conectorAtual());
+        }, function (erro) {
+          resultadoUnidades(mensagemDeErro(erro));
+        }).then(function () { b.disabled = false; return lerUnidades(); });
+      }, function () { /* diálogo fechado */ });
+    });
+    item.appendChild(acoes);
+    return item;
+  }
+
+  /** Lê os produtos de uma filial. Resolve o texto da situação da cópia dela. */
+  function sincronizarUnidade(u) {
+    return api('/v1/loja/catalogo-sincronizado/sincronizar?unidade=' + encodeURIComponent(u.id), { method: 'POST' }).then(function (e) {
+      if (u.padrao) mostrarEstadoBanco(conectorAtual());
+      return 'Catálogo: ' + textoEstadoBanco(e);
+    }, function (erro) {
+      if (erro.mensagem) return 'Catálogo: ' + erro.mensagem;
+      // Atrás do proxy da Kentro o corpo do erro pode não chegar: o motivo fica gravado no estado da cópia.
+      return api('/v1/loja/catalogo-sincronizado?unidade=' + encodeURIComponent(u.id)).then(function (e) {
+        return 'Catálogo: ' + (e && e.ultimoErro ? textoEstadoBanco(e) : mensagemDaSincronizacao(erro));
+      }, function () { return 'Catálogo: ' + mensagemDaSincronizacao(erro); });
+    });
+  }
+
+  function abrirFormUnidade(u) {
+    var conector = conectorAtual();
+    if (!conector || !conector.camposDeUnidade) return;
+    unidadeEditando = u ? u.id : null;
+    resultadoUnidades('');
+    $('form-unidade-titulo').textContent = u ? 'Editar a filial ' + u.nome : 'Nova filial';
+    $('un-nome').value = u ? u.nome : '';
+    var alvo = $('campos-unidade');
+    limpar(alvo);
+    conector.camposDeUnidade.forEach(function (campo) {
+      desenharCampo(alvo, campo, u && u.credenciais ? u.credenciais[campo.chave] : '', 'un-campo-', function () {});
+    });
+    // A primeira filial é a padrão. Tirar a marca da padrão passa a marca para outra: isso se faz marcando outra.
+    $('un-padrao').checked = u ? u.padrao : !estado.unidades.length;
+    $('un-padrao').disabled = !!(u && u.padrao) || !estado.unidades.length;
+    desenharFilasDaUnidade(u);
+    desenharAtendentesDaUnidade(u);
+    $('form-unidade').hidden = false;
+    $('btn-nova-unidade').hidden = true;
+    $('un-nome').focus();
+  }
+
+  /**
+   * Caixas para marcar (atendentes ou filas da Kentro). O de outra filial aparece travado, com o nome dela; o gravado
+   * que a Kentro não lista mais continua visível, para poder desmarcar.
+   */
+  function desenharEscolhas(lista, itens, marcadas, chave, atributo, prefixo, u) {
+    limpar(lista);
+    var todos = itens.slice();
+    marcadas.forEach(function (id) { if (!todos.some(function (i) { return i.id === id; })) todos.push({ id: id, nome: prefixo + id }); });
+    todos.forEach(function (i) {
+      var dona = null;
+      estado.unidades.forEach(function (outra) { if ((!u || outra.id !== u.id) && (outra[chave] || []).indexOf(i.id) >= 0) dona = outra; });
+      var caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.setAttribute(atributo, String(i.id));
+      caixa.checked = marcadas.indexOf(i.id) >= 0;
+      caixa.disabled = !!dona;
+      var rotulo = el('label');
+      rotulo.appendChild(caixa);
+      rotulo.appendChild(document.createTextNode(' ' + i.nome + (dona ? ' (filial ' + dona.nome + ')' : '')));
+      var item = el('li');
+      item.appendChild(rotulo);
+      lista.appendChild(item);
+    });
+    return todos.length;
+  }
+
+  function desenharFilasDaUnidade(u) {
+    var lista = $('un-filas');
+    limpar(lista);
+    return lerFilasKentro().then(function (filas) {
+      var marcadas = u ? u.filas : [];
+      $('un-bloco-filas').hidden = !desenharEscolhas(lista, filas, marcadas, 'filas', 'data-fila', 'Fila ', u);
+      $('un-bloco-filas').open = marcadas.length > 0;
+    });
+  }
+
+  function desenharAtendentesDaUnidade(u) {
+    var lista = $('un-atendentes');
+    limpar(lista);
+    lista.appendChild(el('li', 'Carregando os atendentes da Kentro…', 'muted'));
+    return lerUsuariosKentro().then(function (usuarios) {
+      if (!desenharEscolhas(lista, usuarios, u ? u.atendentes || [] : [], 'atendentes', 'data-atendente', 'Usuário ', u)) {
+        lista.appendChild(el('li', 'Não foi possível listar os atendentes da Kentro: confira se a extensão tem permissão para ver os usuários.', 'muted'));
+      }
+    });
+  }
+
+  function fecharFormUnidade() {
+    unidadeEditando = null;
+    $('form-unidade').hidden = true;
+    $('btn-nova-unidade').hidden = false;
+    limpar($('campos-unidade'));
+  }
+
+  $('btn-nova-unidade').addEventListener('click', function () { abrirFormUnidade(null); });
+  $('btn-cancelar-unidade').addEventListener('click', function () { fecharFormUnidade(); resultadoUnidades(''); });
+
+  $('btn-salvar-unidade').addEventListener('click', function () {
+    var botao = this;
+    var conector = conectorAtual();
+    if (!conector || !conector.camposDeUnidade) return;
+    var nome = $('un-nome').value.replace(/\s+/g, ' ').trim();
+    if (!nome) { resultadoUnidades('Dê um nome à filial (ex.: Filial Centro).'); return; }
+    var credenciais = {};
+    for (var i = 0; i < conector.camposDeUnidade.length; i++) {
+      var campo = conector.camposDeUnidade[i];
+      var valor = $('un-campo-' + campo.chave).value.trim();
+      if (campo.obrigatorio && !valor) { resultadoUnidades('Preencha o campo ' + campo.rotulo + '.'); return; }
+      credenciais[campo.chave] = valor;
+    }
+    function marcados(lista, atributo) {
+      var ids = [];
+      Array.prototype.forEach.call(lista.querySelectorAll('input[' + atributo + ']'), function (caixa) {
+        if (caixa.checked && !caixa.disabled) ids.push(Number(caixa.getAttribute(atributo)));
+      });
+      return ids;
+    }
+    var corpo = {
+      nome: nome,
+      atendentes: marcados($('un-atendentes'), 'data-atendente'),
+      filas: marcados($('un-filas'), 'data-fila'),
+      padrao: $('un-padrao').checked,
+      credenciais: credenciais
+    };
+    var pedido = unidadeEditando
+      ? api('/v1/loja/unidades/' + unidadeEditando, { method: 'PUT', body: corpo })
+      : api('/v1/loja/unidades', { method: 'POST', body: corpo });
+    botao.disabled = true;
+    resultadoUnidades('Salvando a filial…');
+    pedido.then(function (u) {
+      fecharFormUnidade();
+      // Salvou: testa a conexão da filial e, se conectou, já lê os produtos dela.
+      resultadoUnidades('Filial ' + u.nome + ' salva. Testando a conexão…');
+      return api('/v1/loja/unidades/' + u.id + '/testar', { method: 'POST' }).then(function (r) {
+        if (!r.ok) { resultadoUnidades('Filial ' + u.nome + ' salva, mas não conectou: ' + r.mensagem); return; }
+        resultadoUnidades('Filial ' + u.nome + ' salva e conectada. Lendo os produtos dela…');
+        return sincronizarUnidade(u).then(function (texto) {
+          resultadoUnidades('Filial ' + u.nome + ' salva e conectada. ' + texto);
+          if (estado.situacao !== 'ok') $('btn-testar').click();
+        });
+      }, function (erro) {
+        resultadoUnidades('Filial ' + u.nome + ' salva. ' + mensagemDeErro(erro));
+      });
+    }, function (erro) {
+      resultadoUnidades(mensagemDeErro(erro));
+    }).then(function () {
+      botao.disabled = false;
+      return lerUnidades();
+    });
   });
 
   // ── Fotos no FTP da loja: a API copia as fotos e liga ao produto pelo nome do arquivo ──
@@ -1889,6 +2262,7 @@
       if (veioDaCopia && editou) {
         var conector = conectorAtual();
         if (conector) mostrarEstadosDaFonte(conector);
+        if (integracaoComUnidades()) { $('btn-nova-unidade').disabled = false; lerUnidades(); }
       } else {
         desenharIntegracao();
       }
@@ -2692,22 +3066,24 @@
     });
     $('tot-sem-loja').hidden = lojas.length > 0;
     $('btn-criar-totem').disabled = !lojas.length;
-    return api('/v1/loja/totens').then(function (r) { mostrarTotens(r, lojas); }, function (erro) {
+    // Loja com filiais: cada totem vende o estoque de uma filial.
+    var unidades = conectorSalvo() && conectorSalvo().camposDeUnidade ? api('/v1/loja/unidades').then(null, function () { return []; }) : Promise.resolve([]);
+    return Promise.all([api('/v1/loja/totens'), unidades]).then(function (r) { mostrarTotens(r[0], lojas, r[1]); }, function (erro) {
       $('resultado-totens').textContent = mensagemDeErro(erro);
     });
   }
 
-  function mostrarTotens(r, lojas) {
+  function mostrarTotens(r, lojas, unidades) {
     var pendencias = $('tot-pendencias');
     pendencias.textContent = r.pendencias.length ? 'Os totens ainda não vendem. ' + r.pendencias.join(' ') : '';
     pendencias.hidden = !r.pendencias.length;
     var lista = $('tot-lista');
     limpar(lista);
     $('tot-vazio').hidden = r.totens.length > 0;
-    r.totens.forEach(function (t) { lista.appendChild(linhaDoTotem(t, lojas)); });
+    r.totens.forEach(function (t) { lista.appendChild(linhaDoTotem(t, lojas, unidades || [])); });
   }
 
-  function linhaDoTotem(t, lojas) {
+  function linhaDoTotem(t, lojas, unidades) {
     var item = el('li', null, t.ativo ? '' : 'desligado');
     item.setAttribute('data-totem', t.id);
     var nome = el('div', null, 'totem-nome');
@@ -2744,6 +3120,24 @@
       if (escolha.value) mudarTotem(escolha, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { lojaRetiradaId: escolha.value } }), 'Loja do totem alterada.');
     });
     acoes.appendChild(escolha);
+    if (unidades.length) {
+      var filial = document.createElement('select');
+      filial.setAttribute('aria-label', 'Filial do totem ' + t.nome);
+      var padrao = el('option', 'Estoque da filial padrão');
+      padrao.value = '';
+      filial.appendChild(padrao);
+      unidades.forEach(function (u) {
+        var opcao = el('option', 'Estoque da filial ' + u.nome);
+        opcao.value = u.id;
+        filial.appendChild(opcao);
+      });
+      filial.value = t.unidadeId && unidades.some(function (u) { return u.id === t.unidadeId; }) ? t.unidadeId : '';
+      filial.addEventListener('change', function () {
+        mudarTotem(filial, api('/v1/loja/totens/' + t.id, { method: 'PATCH', body: { unidadeId: filial.value } }),
+          'O totem passa a vender o catálogo e o estoque ' + (filial.value ? 'da filial escolhida.' : 'da filial padrão.') + ' O pedido entra no sistema dessa filial.');
+      });
+      acoes.appendChild(filial);
+    }
     var prazo = document.createElement('select');
     prazo.setAttribute('aria-label', 'Pedido não pago do totem ' + t.nome);
     [[0, 'Não cancelar pedido não pago'], [1, 'Cancelar não pago em 1 h'], [2, 'Cancelar não pago em 2 h'], [4, 'Cancelar não pago em 4 h'],

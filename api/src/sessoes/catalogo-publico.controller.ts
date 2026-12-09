@@ -139,7 +139,7 @@ export class CatalogoPublicoController {
 
   @Get('categorias')
   async categorias(@Req() req: RequisicaoDoCliente) {
-    const [categorias, config] = await Promise.all([this.catalogo.listarCategorias(req.sessao.lojaId, nichoDoLink(req)), this.configLoja.obter(req.sessao.lojaId)]);
+    const [categorias, config] = await Promise.all([this.catalogo.listarCategorias(req.sessao.lojaId, nichoDoLink(req), req.sessao.unidadeId), this.configLoja.obter(req.sessao.lojaId)]);
     const ocultas = new Set(config.categoriasOcultas);
     const idioma = await this.idiomaDosDados(req);
     return categorias.filter((c) => !ocultas.has(c.id)).map((c) => categoriaNoIdioma(c, idioma));
@@ -166,7 +166,7 @@ export class CatalogoPublicoController {
     if (filtro?.produtoIds?.length) {
       // Seleção do atendente: os produtos na ordem em que ele escolheu, numa página só.
       const ids = filtro.produtoIds;
-      const mapa = numero > 1 ? new Map<string, Produto | null>() : await this.catalogo.obterVarios(lojaId, ids).catch(() => new Map<string, Produto | null>());
+      const mapa = numero > 1 ? new Map<string, Produto | null>() : await this.catalogo.obterVarios(lojaId, ids, { unidadeId: req.sessao.unidadeId }).catch(() => new Map<string, Produto | null>());
       const achados = ids.map((id) => mapa.get(id) ?? null);
       const palavras = termo ? semAcento(termo).split(/\s+/) : [];
       const itens = achados.filter((p): p is Produto => !!p && visivel(p) && palavras.every((w) => semAcento(`${p.nome} ${p.sku}`).includes(w)));
@@ -182,6 +182,7 @@ export class CatalogoPublicoController {
         pagina: numero,
       },
       nichoDoLink(req),
+      req.sessao.unidadeId,
     );
     const visiveis = { ...lista, itens: (ocultas.size ? lista.itens.filter(visivel) : lista.itens).map(await this.noIdioma(req)) };
     return mostrar ? visiveis : paginaSemPreco(visiveis);
@@ -189,7 +190,7 @@ export class CatalogoPublicoController {
 
   @Get('produtos/:id')
   async produto(@Req() req: RequisicaoDoCliente, @Param('id') id: string) {
-    const produto = await this.catalogo.obterProduto(req.sessao.lojaId, id.trim().slice(0, 100));
+    const produto = await this.catalogo.obterProduto(req.sessao.lojaId, id.trim().slice(0, 100), req.sessao.unidadeId);
     const ocultas = new Set((await this.configLoja.obter(req.sessao.lojaId)).categoriasOcultas);
     if (!visivelNas(ocultas)(produto)) throw new NaoEncontrado('Produto não encontrado.');
     const traduzido = (await this.noIdioma(req))(produto);
@@ -205,7 +206,7 @@ export class CatalogoPublicoController {
     if (!ids.length) return [];
     const visivel = visivelNas(new Set(config.categoriasOcultas));
     // Se a leitura falhar, o catálogo abre sem a área em vez de dar erro na página inicial.
-    const mapa = await this.catalogo.obterVarios(lojaId, ids).catch(() => new Map<string, Produto | null>());
+    const mapa = await this.catalogo.obterVarios(lojaId, ids, { unidadeId: req.sessao.unidadeId }).catch(() => new Map<string, Produto | null>());
     const itens = ids.map((id) => mapa.get(id) ?? null).filter((p): p is Produto => !!p && visivel(p) && vendavel(p)).map(await this.noIdioma(req));
     return precosVisiveis(req.sessao, config.mostrarPrecos) ? itens : itens.map(produtoSemPreco);
   }
@@ -226,9 +227,9 @@ export class CatalogoPublicoController {
     // Produtos de referência: a seleção do link e o carrinho.
     const base = new Map<string, Produto>();
     const ids = [...new Set([...(filtro?.produtoIds ?? []), ...noCarrinho])].slice(0, 30);
-    if (ids.length) for (const p of (await this.catalogo.obterVarios(lojaId, ids).catch(() => new Map<string, Produto | null>())).values()) if (p) base.set(p.id, p);
+    if (ids.length) for (const p of (await this.catalogo.obterVarios(lojaId, ids, { unidadeId: req.sessao.unidadeId }).catch(() => new Map<string, Produto | null>())).values()) if (p) base.set(p.id, p);
     if (filtro?.busca && !filtro.categoriaId) {
-      for (const p of (await this.catalogo.listarProdutos(lojaId, { busca: filtro.busca, pagina: 1 }, nichoDoLink(req)).catch(() => ({ itens: [] as Produto[] }))).itens) base.set(p.id, p);
+      for (const p of (await this.catalogo.listarProdutos(lojaId, { busca: filtro.busca, pagina: 1 }, nichoDoLink(req), req.sessao.unidadeId).catch(() => ({ itens: [] as Produto[] }))).itens) base.set(p.id, p);
     }
     const ocultas = new Set(config.categoriasOcultas);
     const contagem = new Map<string, number>();
@@ -251,9 +252,9 @@ export class CatalogoPublicoController {
       if (escolhidos.length >= MAX_SUGESTOES) break;
       // A categoria do próprio link já aparece inteira na vitrine: dela, só as páginas seguintes valem como novidade.
       const pagina = categoriaId === filtro?.categoriaId ? 2 : 1;
-      juntar((await this.catalogo.listarProdutos(lojaId, { categoriaId, pagina }, nichoDoLink(req)).catch(() => ({ itens: [] as Produto[] }))).itens);
+      juntar((await this.catalogo.listarProdutos(lojaId, { categoriaId, pagina }, nichoDoLink(req), req.sessao.unidadeId).catch(() => ({ itens: [] as Produto[] }))).itens);
     }
-    if (escolhidos.length < MAX_SUGESTOES) juntar((await this.catalogo.listarProdutos(lojaId, { pagina: 1 }, nichoDoLink(req)).catch(() => ({ itens: [] as Produto[] }))).itens);
+    if (escolhidos.length < MAX_SUGESTOES) juntar((await this.catalogo.listarProdutos(lojaId, { pagina: 1 }, nichoDoLink(req), req.sessao.unidadeId).catch(() => ({ itens: [] as Produto[] }))).itens);
 
     const mostrar = precosVisiveis(req.sessao, config.mostrarPrecos);
     const traduzidos = escolhidos.map(await this.noIdioma(req));

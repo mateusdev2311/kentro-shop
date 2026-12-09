@@ -33,8 +33,9 @@ model Loja {
   config     ConfigLoja?
   sessoes    Sessao[]
   clientes   ClienteLoja[]
-  catalogoKentro CatalogoKentro?
+  catalogoKentro CatalogoKentro[]
   produtosKentro ProdutoKentro[]
+  unidades       UnidadeLoja[]
   banners        BannerLoja[]
   whatsappMeta   WhatsappMeta?
   totens         Totem[]
@@ -66,7 +67,9 @@ model BannerLoja {
 /// Cópia do catálogo: da Kentro, enviada pela extensão (omni.products.list), ou de um banco de dados de ERP,
 /// lida pela própria API (conectores com sincronizacao). Uma sincronização por vez.
 model CatalogoKentro {
-  lojaId          String    @id @map("loja_id") @db.Uuid
+  lojaId          String    @map("loja_id") @db.Uuid
+  /// Unidade (filial) dona desta cópia: o id da UnidadeLoja, ou "" na loja sem unidades.
+  unidade         String    @default("")
   /// Grupos com produto na última sincronização: [{ id, nome }] (vazio se a Kentro não deu os nomes).
   grupos          Json      @default("[]")
   total           Int       @default(0)
@@ -87,12 +90,15 @@ model CatalogoKentro {
 
   loja Loja @relation(fields: [lojaId], references: [id], onDelete: Cascade)
 
+  @@id([lojaId, unidade])
   @@map("catalogos_kentro")
 }
 
 /// Produto do catálogo da Kentro, já no formato do contrato (dados). busca = nome e SKU sem acento, em minúsculas.
 model ProdutoKentro {
   lojaId String   @map("loja_id") @db.Uuid
+  /// Unidade (filial) da cópia: "" na loja sem unidades.
+  unidade String  @default("")
   id     String
   nome   String
   sku    String
@@ -105,9 +111,9 @@ model ProdutoKentro {
 
   loja Loja @relation(fields: [lojaId], references: [id], onDelete: Cascade)
 
-  @@id([lojaId, id])
-  @@index([lojaId, sku])
-  @@index([lojaId, nome])
+  @@id([lojaId, unidade, id])
+  @@index([lojaId, unidade, sku])
+  @@index([lojaId, unidade, nome])
   @@map("produtos_kentro")
 }
 
@@ -161,6 +167,34 @@ model Integracao {
 }
 
 /// Registro de cada chamada feita a uma plataforma (aba Saúde). Sem URL, query nem credencial.
+/// Unidade (filial) de uma rede, para conectores com camposDeUnidade (ex.: API da Automatiza: um CNPJ e uma chave por
+/// filial). Cada unidade tem a sua cópia do catálogo (estoque e preço dela) e recebe os pedidos do atendimento nas suas filas.
+model UnidadeLoja {
+  id                  String           @id @default(uuid()) @db.Uuid
+  lojaId              String           @map("loja_id") @db.Uuid
+  nome                String
+  /// Campos da unidade (camposDeUnidade do conector), cifrados como as credenciais da integração.
+  credenciaisCifradas Bytes            @map("credenciais_cifradas")
+  iv                  Bytes
+  /// Atendentes (ids de usuário da Kentro) desta unidade: o atendimento deles usa o catálogo e manda o pedido para
+  /// esta unidade. Cada atendente atende uma unidade só.
+  atendentes          Int[]            @default([])
+  /// Filas da Kentro desta unidade: reserva para o link criado sem atendente (IA, URA), antes de alguém assumir.
+  filas               Int[]            @default([])
+  /// Usada quando o atendimento não tem atendente nem fila de unidade (ex.: link de campanha). Uma por loja.
+  padrao              Boolean          @default(false)
+  status              StatusIntegracao @default(pendente)
+  ultimoTesteEm       DateTime?        @map("ultimo_teste_em")
+  ultimoErro          String?          @map("ultimo_erro")
+  criadoEm            DateTime         @default(now()) @map("criado_em")
+  atualizadoEm        DateTime         @updatedAt @map("atualizado_em")
+
+  loja Loja @relation(fields: [lojaId], references: [id], onDelete: Cascade)
+
+  @@index([lojaId, criadoEm])
+  @@map("unidades_loja")
+}
+
 model ChamadaConector {
   id         BigInt   @id @default(autoincrement())
   lojaId     String   @map("loja_id") @db.Uuid
@@ -278,6 +312,8 @@ model Sessao {
   finalizadaPorNome String  @default("") @map("finalizada_por_nome")
   /// Compra feita no totem de autoatendimento (origem "totem"). Nulo = link do atendimento (ou totem já removido).
   totemId           String? @map("totem_id") @db.Uuid
+  /// Unidade (filial) do atendimento: catálogo e pedido dela. Nula = loja sem unidades (ou a padrão).
+  unidadeId         String? @map("unidade_id") @db.Uuid
   /// Sessão aberta por um link de campanha (disparo): um carrinho por pessoa que tocou no link.
   linkCampanhaId    String? @map("link_campanha_id") @db.Uuid
   criadaEm     DateTime     @default(now()) @map("criada_em")
@@ -331,6 +367,8 @@ model Totem {
   codigo         String   @unique
   /// Id de uma das lojas de retirada da configuração.
   lojaRetiradaId String   @map("loja_retirada_id")
+  /// Unidade (filial) do totem, na loja com unidades: catálogo e pedidos dela. Nula = a padrão.
+  unidadeId      String?  @map("unidade_id") @db.Uuid
   ativo          Boolean  @default(true)
   /// Como imprimir o comprovante (não fiscal) ao finalizar: nenhuma, navegador, usb, serial ou bluetooth.
   impressora                String  @default("nenhuma")

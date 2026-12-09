@@ -32,6 +32,12 @@ export class CriarTotemDto {
   @IsString()
   @MaxLength(100)
   lojaRetiradaId!: string;
+
+  /** Loja com unidades (filiais): a unidade do totem (catálogo e pedidos dela). Vazio = a unidade padrão. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(36)
+  unidadeId?: string;
 }
 
 export class AtualizarTotemDto {
@@ -44,6 +50,12 @@ export class AtualizarTotemDto {
   @IsString()
   @MaxLength(100)
   lojaRetiradaId?: string;
+
+  /** Loja com unidades (filiais): a unidade do totem (catálogo e pedidos dela). Vazio = a unidade padrão. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(36)
+  unidadeId?: string;
 
   @IsOptional()
   @IsBoolean()

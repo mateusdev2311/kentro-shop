@@ -97,6 +97,8 @@ export interface SessaoCompleta {
   nicho: string | null;
   /** Idioma do catálogo do link ("es" só no link de demonstração em espanhol). */
   idioma: 'pt' | 'es';
+  /** Unidade (filial) do atendimento, na loja com unidades: catálogo e pedido dela. null = a padrão (ou sem unidades). */
+  unidadeId: string | null;
   /** Pedido criado na loja ao finalizar (modo "criar pedido"); null = o atendente fecha a venda. */
   pedido: PedidoNaLoja | null;
   /** Outros links ainda válidos que gravam neste mesmo carrinho (cada um com a sua vitrine). */
@@ -117,6 +119,8 @@ export interface PedidoNaLoja {
   /** Pago na loja: o documento fiscal emitido no caixa (ex.: NFC-e). */
   pago?: DocumentoFiscal;
   atualizadoEm?: string;
+  /** Loja com unidades (filiais): a unidade em que o pedido foi criado (situação e cancelamento vão para ela). */
+  unidadeId?: string;
 }
 
 export interface FiltroLink {
@@ -126,4 +130,4 @@ export interface FiltroLink {
 }
 
 /** O que o catálogo do cliente recebe (sem a atividade e sem o resumo do atendente). */
-export type SessaoPublica = Omit<SessaoCompleta, 'eventos' | 'resumo' | 'linksAnteriores'>;
+export type SessaoPublica = Omit<SessaoCompleta, 'eventos' | 'resumo' | 'linksAnteriores' | 'unidadeId'>;

@@ -48,22 +48,24 @@ const gruposDe = (v: Prisma.JsonValue | undefined): Categoria[] =>
 export class CatalogoKentroService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Leitura da cópia, no formato que o conector da Kentro usa. */
-  leitor(lojaId: string): CatalogoLocal {
+  /** Leitura da cópia (da unidade, na loja com unidades), no formato que o conector da Kentro usa. */
+  leitor(lojaId: string, unidade = ''): CatalogoLocal {
     const prisma = this.prisma;
+    const chave = { lojaId_unidade: { lojaId, unidade } };
     return {
       async estado() {
-        const c = await prisma.catalogoKentro.findUnique({ where: { lojaId }, select: { sincronizadoEm: true, total: true } });
+        const c = await prisma.catalogoKentro.findUnique({ where: chave, select: { sincronizadoEm: true, total: true } });
         return { sincronizadoEm: c?.sincronizadoEm ?? null, total: c?.total ?? 0 };
       },
       async categorias() {
-        const c = await prisma.catalogoKentro.findUnique({ where: { lojaId }, select: { grupos: true } });
+        const c = await prisma.catalogoKentro.findUnique({ where: chave, select: { grupos: true } });
         return gruposDe(c?.grupos);
       },
       async produtos(filtro) {
         const termo = paraBusca(filtro.busca?.trim() ?? '').slice(0, 100);
         const where: Prisma.ProdutoKentroWhereInput = {
           lojaId,
+          unidade,
           ...(termo ? { busca: { contains: termo } } : {}),
           ...(filtro.categoriaId ? { grupos: { has: filtro.categoriaId } } : {}),
         };
@@ -83,8 +85,8 @@ export class CatalogoKentroService {
       async produto(id) {
         if (!id) return null;
         const linha =
-          (await prisma.produtoKentro.findUnique({ where: { lojaId_id: { lojaId, id } }, select: { dados: true } })) ??
-          (await prisma.produtoKentro.findFirst({ where: { lojaId, sku: id }, select: { dados: true } }));
+          (await prisma.produtoKentro.findUnique({ where: { lojaId_unidade_id: { lojaId, unidade, id } }, select: { dados: true } })) ??
+          (await prisma.produtoKentro.findFirst({ where: { lojaId, unidade, sku: id }, select: { dados: true } }));
         return linha ? (linha.dados as unknown as Produto) : null;
       },
       async produtosComSku(skus) {
@@ -95,6 +97,7 @@ export class CatalogoKentroService {
           const linhas = await prisma.produtoKentro.findMany({
             where: {
               lojaId,
+              unidade,
               OR: [{ sku: { in: parte } }, ...parte.map((sku) => ({ dados: { path: ['variacoes'], array_contains: [{ sku }] } }))],
             },
             select: { id: true, dados: true },
@@ -106,8 +109,8 @@ export class CatalogoKentroService {
     };
   }
 
-  async estado(lojaId: string): Promise<EstadoCatalogoKentro> {
-    const c = await this.prisma.catalogoKentro.findUnique({ where: { lojaId } });
+  async estado(lojaId: string, unidade = ''): Promise<EstadoCatalogoKentro> {
+    const c = await this.prisma.catalogoKentro.findUnique({ where: { lojaId_unidade: { lojaId, unidade } } });
     return {
       sincronizadoEm: c?.sincronizadoEm ?? null,
       total: c?.total ?? 0,
@@ -122,13 +125,14 @@ export class CatalogoKentroService {
    * Sincronização feita pela API (ex.: banco de dados do ERP): pega a trava da loja antes de ler a fonte.
    * A trava é um UPDATE condicional, então duas instâncias da API não leem o banco da loja ao mesmo tempo.
    */
-  async travar(lojaId: string): Promise<string> {
+  async travar(lojaId: string, unidade = ''): Promise<string> {
     const lote = `b${Date.now().toString(36)}${randomBytes(5).toString('hex')}`;
     const agora = new Date();
-    await this.prisma.catalogoKentro.upsert({ where: { lojaId }, create: { lojaId }, update: {} });
+    await this.prisma.catalogoKentro.upsert({ where: { lojaId_unidade: { lojaId, unidade } }, create: { lojaId, unidade }, update: {} });
     const { count } = await this.prisma.catalogoKentro.updateMany({
       where: {
         lojaId,
+        unidade,
         OR: [{ loteAtual: null }, { loteAtividadeEm: null }, { loteAtividadeEm: { lt: new Date(agora.getTime() - TRAVA_MS) } }],
       },
       data: { loteAtual: lote, loteAtividadeEm: agora },
@@ -142,7 +146,12 @@ export class CatalogoKentroService {
    * Nada veio (com produtos antes) é recusado sempre; a automática também recusa perder mais da metade,
    * que costuma ser falha na fonte e não o catálogo de verdade (a manual aceita: alguém pediu e está olhando).
    */
-  async trocar(lojaId: string, lote: string, catalogo: CatalogoSincronizado, { automatica }: { automatica: boolean }): Promise<{ total: number; sincronizadoEm: Date }> {
+  async trocar(
+    lojaId: string,
+    lote: string,
+    catalogo: CatalogoSincronizado,
+    { automatica, unidade = '' }: { automatica: boolean; unidade?: string },
+  ): Promise<{ total: number; sincronizadoEm: Date }> {
     const porId = new Map(catalogo.produtos.map((p) => [p.produto.id, p]));
     const produtos = [...porId.values()];
     const usados = new Set(produtos.flatMap((p) => p.produto.categoriaIds));
@@ -151,7 +160,7 @@ export class CatalogoKentroService {
 
     await this.prisma.$transaction(
       async (tx) => {
-        const atual = await tx.catalogoKentro.findUnique({ where: { lojaId } });
+        const atual = await tx.catalogoKentro.findUnique({ where: { lojaId_unidade: { lojaId, unidade } } });
         if (atual?.loteAtual !== lote) throw new ErroApi(409, 'LOTE_ENCERRADO', 'A sincronização foi interrompida. Tente de novo.');
         const anterior = atual.total;
         if (!produtos.length && anterior > 0) {
@@ -164,11 +173,12 @@ export class CatalogoKentroService {
             `A sincronização automática trouxe ${produtos.length} produtos (antes eram ${anterior}) e foi ignorada. Se o catálogo diminuiu mesmo, clique em "Sincronizar agora".`,
           );
         }
-        await tx.produtoKentro.deleteMany({ where: { lojaId } });
+        await tx.produtoKentro.deleteMany({ where: { lojaId, unidade } });
         for (let i = 0; i < produtos.length; i += LINHAS_POR_INSERT) {
           await tx.produtoKentro.createMany({
             data: produtos.slice(i, i + LINHAS_POR_INSERT).map(({ produto: p, termos, codigoBarras }) => ({
               lojaId,
+              unidade,
               id: p.id,
               nome: p.nome,
               sku: p.sku,
@@ -181,7 +191,7 @@ export class CatalogoKentroService {
           });
         }
         await tx.catalogoKentro.update({
-          where: { lojaId },
+          where: { lojaId_unidade: { lojaId, unidade } },
           data: {
             grupos: grupos as unknown as Prisma.InputJsonValue,
             total: produtos.length,
@@ -202,17 +212,17 @@ export class CatalogoKentroService {
    * Atualização parcial (conectores com atualizacao): troca só os produtos que vieram, pelo id, sem mexer no resto
    * da cópia. Produto que não está na cópia é ignorado (entra na próxima cópia completa).
    */
-  async atualizar(lojaId: string, lote: string, alterados: ProdutoSincronizado[]): Promise<{ atualizados: number }> {
+  async atualizar(lojaId: string, lote: string, alterados: ProdutoSincronizado[], unidade = ''): Promise<{ atualizados: number }> {
     const porId = new Map(alterados.map((p) => [p.produto.id, p]));
     const agora = new Date();
     let atualizados = 0;
     await this.prisma.$transaction(
       async (tx) => {
-        const atual = await tx.catalogoKentro.findUnique({ where: { lojaId } });
+        const atual = await tx.catalogoKentro.findUnique({ where: { lojaId_unidade: { lojaId, unidade } } });
         if (atual?.loteAtual !== lote) throw new ErroApi(409, 'LOTE_ENCERRADO', 'A atualização foi interrompida. Tente de novo.');
         for (const { produto: p, termos } of porId.values()) {
           const { count } = await tx.produtoKentro.updateMany({
-            where: { lojaId, id: p.id },
+            where: { lojaId, unidade, id: p.id },
             data: {
               nome: p.nome,
               sku: p.sku,
@@ -223,7 +233,7 @@ export class CatalogoKentroService {
           });
           atualizados += count;
         }
-        await tx.catalogoKentro.update({ where: { lojaId }, data: { alteracoesEm: agora, loteAtual: null, loteAtividadeEm: null } });
+        await tx.catalogoKentro.update({ where: { lojaId_unidade: { lojaId, unidade } }, data: { alteracoesEm: agora, loteAtual: null, loteAtividadeEm: null } });
       },
       { maxWait: 10_000, timeout: 60_000 },
     );
@@ -231,26 +241,34 @@ export class CatalogoKentroService {
   }
 
   /** A atualização parcial falhou: solta a trava e anota quando (a próxima espera o intervalo). A cópia continua. */
-  async alteracoesFalharam(lojaId: string, lote: string): Promise<void> {
+  async alteracoesFalharam(lojaId: string, lote: string, unidade = ''): Promise<void> {
     await this.prisma.catalogoKentro.updateMany({
-      where: { lojaId, loteAtual: lote },
+      where: { lojaId, unidade, loteAtual: lote },
       data: { loteAtual: null, loteAtividadeEm: null, alteracoesErroEm: new Date() },
     });
   }
 
   /** A sincronização da API falhou: solta a trava e guarda o motivo. A cópia anterior continua valendo. */
-  async falhou(lojaId: string, lote: string, mensagem: string): Promise<void> {
+  async falhou(lojaId: string, lote: string, mensagem: string, unidade = ''): Promise<void> {
     await this.prisma.catalogoKentro.updateMany({
-      where: { lojaId, loteAtual: lote },
+      where: { lojaId, unidade, loteAtual: lote },
       data: { loteAtual: null, loteAtividadeEm: null, ultimoErro: mensagem.slice(0, 300), ultimoErroEm: new Date() },
     });
   }
 
-  /** A loja trocou de plataforma: a cópia da plataforma anterior não pode aparecer como catálogo da nova. */
+  /** A loja trocou de plataforma: a cópia da plataforma anterior não pode aparecer como catálogo da nova (todas as unidades). */
   async apagar(lojaId: string): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.produtoKentro.deleteMany({ where: { lojaId } }),
       this.prisma.catalogoKentro.deleteMany({ where: { lojaId } }),
+    ]);
+  }
+
+  /** A unidade saiu da loja: a cópia dela vai junto. */
+  async apagarUnidade(lojaId: string, unidade: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.produtoKentro.deleteMany({ where: { lojaId, unidade } }),
+      this.prisma.catalogoKentro.deleteMany({ where: { lojaId, unidade } }),
     ]);
   }
 
@@ -265,7 +283,8 @@ export class CatalogoKentroService {
     }
 
     const agora = new Date();
-    const atual = await this.prisma.catalogoKentro.findUnique({ where: { lojaId } });
+    const chave = { lojaId_unidade: { lojaId, unidade: '' } };
+    const atual = await this.prisma.catalogoKentro.findUnique({ where: chave });
     if (lote.parte === 0) {
       const outraEmAndamento =
         !!atual?.loteAtual &&
@@ -274,7 +293,7 @@ export class CatalogoKentroService {
         agora.getTime() - atual.loteAtividadeEm.getTime() < TRAVA_MS;
       if (outraEmAndamento) throw new ErroApi(409, 'SINCRONIZANDO', 'Já há uma sincronização do catálogo em andamento. Tente de novo em instantes.');
       await this.prisma.catalogoKentro.upsert({
-        where: { lojaId },
+        where: chave,
         create: { lojaId, loteAtual: lote.lote, loteAtividadeEm: agora },
         update: { loteAtual: lote.lote, loteAtividadeEm: agora },
       });
@@ -303,7 +322,7 @@ export class CatalogoKentroService {
           lote: lote.lote,
         })),
       }),
-      this.prisma.catalogoKentro.update({ where: { lojaId }, data: { loteAtividadeEm: agora } }),
+      this.prisma.catalogoKentro.update({ where: chave, data: { loteAtividadeEm: agora } }),
     ]);
     if (!lote.ultima) return { recebidos: produtos.length };
 
@@ -311,7 +330,7 @@ export class CatalogoKentroService {
     const anterior = atual?.total ?? 0;
     // O atendente pode enxergar menos produtos que o admin: a sincronização dele não apaga o que sumiu.
     if (papel !== 'admin' && anterior > 0 && total < anterior / 2) {
-      await this.prisma.catalogoKentro.update({ where: { lojaId }, data: { loteAtual: null, loteAtividadeEm: null } });
+      await this.prisma.catalogoKentro.update({ where: chave, data: { loteAtual: null, loteAtividadeEm: null } });
       throw new ErroApi(
         409,
         'CATALOGO_ENCOLHEU',
@@ -329,7 +348,7 @@ export class CatalogoKentroService {
     await this.prisma.$transaction([
       this.prisma.produtoKentro.deleteMany({ where: { lojaId, lote: { not: lote.lote } } }),
       this.prisma.catalogoKentro.update({
-        where: { lojaId },
+        where: chave,
         data: { grupos: grupos as unknown as Prisma.InputJsonValue, total, sincronizadoEm: agora, loteAtual: null, loteAtividadeEm: null },
       }),
     ]);

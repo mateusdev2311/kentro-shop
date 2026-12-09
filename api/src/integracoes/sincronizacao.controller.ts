@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, Post, Req, Res, UseFilters, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, Query, Req, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Response } from 'express';
 import { CatalogoKentroService } from '../catalogo-kentro/catalogo-kentro.service';
@@ -7,6 +7,10 @@ import { FiltroErrosConector } from '../conectores/nucleo/filtro';
 import { ChaveLojaGuard, Papel, RequisicaoDaLoja } from '../lojas/chave-loja.guard';
 import { FotosService } from './fotos.service';
 import { SincronizacaoService } from './sincronizacao.service';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Id de unidade vindo da URL: só um UUID (qualquer outro valor vale como "sem unidade"). */
+export const idDeUnidade = (v?: string): string | undefined => (v && UUID.test(v.trim()) ? v.trim() : undefined);
 
 /** Cópia do catálogo lida pela API (ex.: banco de dados do ERP): estado e "Sincronizar agora"; fotos do FTP. */
 @Controller('v1/loja/catalogo-sincronizado')
@@ -19,17 +23,19 @@ export class SincronizacaoController {
     private readonly fotos: FotosService,
   ) {}
 
+  /** `unidade`: na loja com unidades (filiais), a cópia dela; sem ela, a da unidade padrão. */
   @Get()
   @Papel('atendimento')
-  estado(@Req() req: RequisicaoDaLoja) {
-    return this.copia.estado(req.loja.id);
+  estado(@Req() req: RequisicaoDaLoja, @Query('unidade') unidade?: string) {
+    return this.sincronizacao.estado(req.loja.id, idDeUnidade(unidade));
   }
 
+  /** Sem `unidade`, na loja com unidades: sincroniza todas, uma por vez. */
   @Post('sincronizar')
   @HttpCode(200)
   @Papel('admin')
-  sincronizar(@Req() req: RequisicaoDaLoja) {
-    return this.sincronizacao.sincronizar(req.loja.id);
+  sincronizar(@Req() req: RequisicaoDaLoja, @Query('unidade') unidade?: string) {
+    return this.sincronizacao.sincronizar(req.loja.id, { unidadeId: idDeUnidade(unidade) });
   }
 
   @Get('fotos')
