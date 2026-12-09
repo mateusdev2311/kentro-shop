@@ -143,7 +143,8 @@ export class FotosService {
 
   async estado(lojaId: string): Promise<EstadoFotos> {
     const [integracao, copia, contagem] = await Promise.all([
-      this.integracoes.contexto(lojaId).then(
+      // O FTP é da loja toda: não depende de filial cadastrada.
+      this.integracoes.contexto(lojaId, null, { semUnidade: true }).then(
         ({ conector, ctx }) => {
           const ftp = lerCredenciaisFtp(ctx.credenciais);
           return !!conector.fotosFtp && !!ftp && typeof ftp !== 'string';
@@ -189,7 +190,7 @@ export class FotosService {
   }
 
   private async preparar(lojaId: string): Promise<CredenciaisFtp> {
-    const { conector, ctx } = await this.integracoes.contexto(lojaId);
+    const { conector, ctx } = await this.integracoes.contexto(lojaId, null, { semUnidade: true });
     if (!conector.fotosFtp) throw new ErroApi(409, 'SEM_FOTOS_FTP', `A ${conector.nome} não usa fotos por FTP.`);
     const ftp = lerCredenciaisFtp(ctx.credenciais);
     if (!ftp) throw new ErroApi(409, 'SEM_FTP', 'Configure o FTP das fotos na integração e salve.');

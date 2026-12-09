@@ -49,6 +49,9 @@ export interface LocalDoAtendimento {
   fila?: number | null;
 }
 
+/** Teste da unidade: responde antes dos 30 s em que o servidor da Kentro desiste da chamada. */
+export const LIMITE_TESTE_UNIDADE_MS = 25_000;
+
 const idValido = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
 /** A unidade do atendente; sem ela, a da fila. null = nenhuma (vale a padrão). */
@@ -265,19 +268,20 @@ export class IntegracoesService {
    * Conector e contexto da loja, com as credenciais decifradas só para esta chamada. Conector por unidade (filial): as
    * credenciais da unidade (a pedida, ou a padrão) completam as da integração e o catálogo é a cópia dela.
    * `unidade` = a chave da cópia do catálogo ("" na loja sem unidades). `exata`: a unidade pedida e nenhuma outra (pedido
-   * feito numa filial: status e cancelamento nunca vão para o CNPJ de outra).
+   * feito numa filial: status e cancelamento nunca vão para o CNPJ de outra). `semUnidade`: só as credenciais da
+   * integração, sem exigir unidade cadastrada (ex.: o FTP das fotos, que é da loja toda).
    */
   async contexto(
     lojaId: string,
     unidadeId?: string | null,
-    opcoes: { exata?: boolean } = {},
+    opcoes: { exata?: boolean; semUnidade?: boolean } = {},
   ): Promise<{ conector: Conector; ctx: CtxConector; unidade: string }> {
     const linha = await this.prisma.integracao.findUnique({ where: { lojaId } });
     if (!linha) throw new SemIntegracao();
     const conector = this.registro.obter(linha.plataforma);
     let credenciais = this.decifrarCredenciais(linha.credenciaisCifradas, linha.iv);
     let unidade = '';
-    if (conector.camposDeUnidade) {
+    if (conector.camposDeUnidade && !opcoes.semUnidade) {
       const u = await this.unidadeEscolhida(lojaId, unidadeId);
       if (!u) throw new RecusadoPelaPlataforma('Cadastre ao menos uma unidade (filial) na aba Integração.');
       if (opcoes.exata && unidadeId && u.id !== unidadeId) {
@@ -448,7 +452,19 @@ export class IntegracoesService {
     let resultado: { ok: true; nomeLoja?: string } | { ok: false; mensagem: string };
     try {
       const { conector, ctx } = await this.contexto(lojaId, id);
-      resultado = await conector.testarConexao(ctx);
+      // A tela chama pelo servidor da Kentro, que desiste em 30 s: responde antes, com o motivo.
+      let espera: NodeJS.Timeout | undefined;
+      const limite = new Promise<{ ok: false; mensagem: string }>((r) => {
+        espera = setTimeout(
+          () => r({ ok: false, mensagem: `A API do ERP não respondeu em ${Math.round(LIMITE_TESTE_UNIDADE_MS / 1000)} segundos. Tente de novo em instantes; se continuar, fale com a Automatiza.` }),
+          LIMITE_TESTE_UNIDADE_MS,
+        );
+      });
+      try {
+        resultado = await Promise.race([conector.testarConexao(ctx), limite]);
+      } finally {
+        clearTimeout(espera);
+      }
     } catch (e) {
       if (!(e instanceof ErroConector)) throw e;
       resultado = { ok: false, mensagem: e.message };
