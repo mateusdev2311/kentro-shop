@@ -34,8 +34,11 @@ export class NaoEncontrado extends ErroConector {
 }
 
 export class RecusadoPelaPlataforma extends ErroConector {
-  constructor(mensagem: string) {
+  /** Códigos de erro que a plataforma devolveu no corpo (ex.: PEDIDO_EM_SEPARACAO), para o conector tratar. */
+  readonly codigos: string[];
+  constructor(mensagem: string, codigos: string[] = []) {
     super('RECUSADO_PELA_PLATAFORMA', mensagem || 'A plataforma de e-commerce recusou a operação.');
+    this.codigos = codigos;
   }
 }
 

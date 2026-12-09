@@ -40,9 +40,20 @@ function balde(opcoes: OpcoesClienteHttp): BaldeDeFichas {
   return b;
 }
 
+/** Erros no formato [{ code, message }] (ex.: API de e-commerce da Automatiza). */
+function listaDeErros(corpo: unknown): { code: string; message: string }[] {
+  if (!Array.isArray(corpo)) return [];
+  return corpo
+    .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+    .map((e) => ({ code: typeof e.code === 'string' ? e.code : '', message: typeof e.message === 'string' ? e.message : '' }))
+    .filter((e) => e.code || e.message);
+}
+
 function mensagemDoCorpo(corpo: unknown): string {
   // Texto que não é JSON (página de erro, painel interno) nunca volta para quem chamou.
   if (typeof corpo === 'string') return '';
+  const lista = listaDeErros(corpo);
+  if (lista.length) return lista.map((e) => e.message || e.code).join(' ');
   const c = corpo as { errors?: unknown; message?: unknown; mensagem?: unknown } | null;
   if (Array.isArray(c?.errors) && c.errors.length) return String(c.errors[0]);
   if (c?.errors && typeof c.errors === 'object') {
@@ -115,7 +126,7 @@ export function criarClienteHttp(opcoes: OpcoesClienteHttp): ClienteHttpConector
         await registrar(req.operacao, status, inicio, repetir ? (status === 429 ? 'LIMITE' : 'INDISPONIVEL') : `HTTP_${status}`);
         if (status === 401 || status === 403) throw new CredencialInvalida();
         if (status === 404) throw new NaoEncontrado();
-        if (!repetir) throw new RecusadoPelaPlataforma(mensagemDoCorpo(corpo));
+        if (!repetir) throw new RecusadoPelaPlataforma(mensagemDoCorpo(corpo), listaDeErros(corpo).map((e) => e.code).filter(Boolean));
         if (tentativa >= MAX_NOVAS_TENTATIVAS) throw status === 429 ? new LimiteDaPlataforma() : new PlataformaIndisponivel();
 
         const segundos = Number(retryAfter);

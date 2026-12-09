@@ -52,6 +52,11 @@ const chave = (s: string): string =>
     .replace(/[̀-ͯ]/g, '')
     .toUpperCase();
 
+/** Grupo ou subgrupo de uso interno da farmácia (uso e consumo, imobilizado...): nunca vai para o catálogo. */
+export function grupoForaDaVenda(...nomes: string[]): boolean {
+  return nomes.some((n) => GRUPOS_FORA_DA_VENDA.has(chave(n)));
+}
+
 /** "HIGIENE E BELEZA" -> "Higiene e Beleza"; "ETICO_RX" -> "Etico RX". */
 export function titulo(nome: string): string {
   return texto(nome.replace(/_/g, ' '))
@@ -86,7 +91,7 @@ export function produtoDaView(l: Linha): ProdutoSincronizado | null {
   const tipoControle = chave(texto(l.tipo_controle));
   const controlado = texto(l.cotrole_especial).toLowerCase() === 'true' || !!tipoControle;
   if (controlado && tipoControle !== CONTROLE_COM_RECEITA_RETIDA) return null;
-  if (GRUPOS_FORA_DA_VENDA.has(chave(texto(l.grupo_principal))) || GRUPOS_FORA_DA_VENDA.has(chave(texto(l.subgrupo)))) return null;
+  if (grupoForaDaVenda(texto(l.grupo_principal), texto(l.subgrupo))) return null;
 
   const preco = centavos(numero(l.preco_venda_delivery));
   const estoque = Math.floor(numero(l.estoque));

@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigApp } from '../comum/config';
+import { conectorAutomatizaApi } from './automatiza/automatiza-api.conector';
 import { conectorAutomatiza } from './automatiza/automatiza.conector';
 import { conectorDsConnect } from './dsconnect/dsconnect.conector';
 import { conectorDemonstracao } from './demonstracao/demonstracao.conector';
@@ -11,7 +12,7 @@ import { criarConectorNuvemshop } from './nuvemshop/nuvemshop.conector';
 import { conectorShopify } from './shopify/shopify.conector';
 
 /** Conectores que não dependem de configuração. */
-export const CONECTORES_PADRAO: Conector[] = [conectorEcommercenet, conectorShopify, conectorKentro, conectorAutomatiza, conectorDsConnect, conectorDemonstracao];
+export const CONECTORES_PADRAO: Conector[] = [conectorEcommercenet, conectorShopify, conectorKentro, conectorAutomatiza, conectorAutomatizaApi, conectorDsConnect, conectorDemonstracao];
 
 /** Conectores de produção: a Nuvemshop só aparece com o app de parceiro configurado. */
 export function conectoresPadrao(config: Pick<ConfigApp, 'nuvemshop' | 'urlPublica'>): Conector[] {
@@ -21,7 +22,7 @@ export function conectoresPadrao(config: Pick<ConfigApp, 'nuvemshop' | 'urlPubli
     userAgent: `Kentro Shop (${config.urlPublica})`,
     urlWebhooks: `${config.urlPublica}/v1/nuvemshop/webhooks`,
   });
-  return [conectorEcommercenet, conectorShopify, nuvemshop, conectorKentro, conectorAutomatiza, conectorDsConnect, conectorDemonstracao];
+  return [conectorEcommercenet, conectorShopify, nuvemshop, conectorKentro, conectorAutomatiza, conectorAutomatizaApi, conectorDsConnect, conectorDemonstracao];
 }
 
 @Module({})

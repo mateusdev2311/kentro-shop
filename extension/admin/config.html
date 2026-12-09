@@ -286,6 +286,7 @@
   .vitrine-lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--ks-linha); border-radius: var(--ks-r-p); }
   .vitrine-lista img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; background: var(--ks-superficie); }
   .vitrine-lista .vitrine-nome { flex: 1 1 180px; min-width: 0; }
+  .lista-rolavel { max-height: 420px; overflow-y: auto; padding-right: 4px; }
   .vitrine-lista .vitrine-nome small { display: block; opacity: .7; }
   .vitrine-lista .vitrine-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
   .totens-lista { display: grid; gap: 10px; margin: 0 0 8px; padding: 0; list-style: none; }
@@ -919,11 +920,15 @@
           <div><label for="cmp-nome">Nome da campanha</label><input id="cmp-nome" maxlength="60" placeholder="Ex.: Black Friday"></div>
           <div><label for="cmp-idioma">Idioma das telas do catálogo</label><select id="cmp-idioma"><option value="pt">Português</option><option value="es">Espanhol</option></select></div>
         </div>
-        <label for="cmp-busca">Adicionar produto</label>
-        <input id="cmp-busca" type="search" maxlength="100" placeholder="Nome ou código do produto" autocomplete="off">
+        <div class="linha-campos">
+          <div><label for="cmp-categoria">Categoria</label><select id="cmp-categoria"><option value="">Todas as categorias</option></select></div>
+          <div><label for="cmp-busca">Filtrar por nome ou código (opcional)</label><input id="cmp-busca" type="search" maxlength="100" placeholder="Ex.: dipirona" autocomplete="off"></div>
+        </div>
       </div>
-      <div class="acoes"><button type="button" id="btn-cmp-buscar">Buscar</button></div>
-      <ul id="cmp-resultados" class="vitrine-lista"></ul>
+      <div class="acoes"><button type="button" id="btn-cmp-buscar">Filtrar</button></div>
+      <p class="ajuda">Os produtos do catálogo aparecem abaixo: escolha uma categoria ou role a lista e toque em "Adicionar".</p>
+      <ul id="cmp-resultados" class="vitrine-lista lista-rolavel"></ul>
+      <div class="acoes"><button type="button" id="btn-cmp-mais" hidden>Mostrar mais produtos</button></div>
       <p id="cmp-contagem" class="muted"></p>
       <ul id="cmp-produtos" class="vitrine-lista"></ul>
       <p id="cmp-produtos-vazio" class="muted">Nenhum produto escolhido ainda.</p>
@@ -1921,7 +1926,7 @@
     if (nome === 'catalogo') carregarCategoriasOcultas();
     if (nome === 'automacao') lerAutomacao();
     if (nome === 'totens') lerTotens();
-    if (nome === 'campanhas') lerCampanhas();
+    if (nome === 'campanhas') { lerCampanhas(); abrirListaCampanha(); }
     if (nome === 'relatorios' && !relatorio) relatorioPorAtalho('30');
     if (nome === 'ia') {
       $('ia-url').textContent = cfg.apiUrl + '/mcp';
@@ -2829,6 +2834,8 @@
   var produtosCampanha = []; // { id, nome, sku, imagem, fora }
   var resultadosCampanha = [];
   var buscaCampanha = 0;
+  var paginaCampanha = 1;
+  var listaCampanhaLida = false; // a lista do catálogo abre uma vez por visita à aba
   var leituraCampanha = 0;
 
   function lerCampanhas() {
@@ -2898,9 +2905,7 @@
     ++leituraCampanha;
     $('cmp-nome').value = '';
     $('cmp-idioma').value = 'pt';
-    $('cmp-busca').value = '';
-    produtosCampanha = [];
-    resultadosCampanha = [];
+    produtosCampanha = []; // a lista do catálogo continua aberta, para montar o próximo link
     $('cmp-titulo').textContent = 'Novo link';
     $('cmp-salvar-texto').textContent = 'Criar link';
     $('btn-cancelar-campanha').hidden = true;
@@ -2917,7 +2922,6 @@
     $('btn-cancelar-campanha').hidden = false;
     $('resultado-campanhas').textContent = 'O link continua o mesmo: quem já recebeu passa a ver os produtos novos.';
     produtosCampanha = l.produtoIds.map(function (id) { return { id: id }; });
-    resultadosCampanha = [];
     desenharCampanha();
     $('cmp-nome').focus();
     api('/v1/loja/catalogo/produtos-por-id?ids=' + encodeURIComponent(l.produtoIds.join(','))).then(function (achados) {
@@ -2975,29 +2979,62 @@
     });
   }
 
-  function buscarCampanha() {
+  /** Ao abrir a aba: as categorias no seletor e a primeira página do catálogo, para escolher sem decorar nomes. */
+  function abrirListaCampanha() {
+    if (listaCampanhaLida) return;
+    listaCampanhaLida = true;
+    api('/v1/loja/catalogo/categorias').then(function (categorias) {
+      var sel = $('cmp-categoria');
+      while (sel.options.length > 1) sel.remove(1);
+      (categorias || []).forEach(function (c) {
+        var op = document.createElement('option');
+        op.value = c.id;
+        op.textContent = c.nome;
+        sel.appendChild(op);
+      });
+    }, function () { /* sem categorias: fica só "Todas" */ });
+    buscarCampanha(false);
+  }
+
+  /** Lista do catálogo (com categoria e texto opcionais). `mais` = acrescenta a próxima página. */
+  function buscarCampanha(mais) {
     var termo = $('cmp-busca').value.trim();
+    var categoria = $('cmp-categoria').value;
     var minha = ++buscaCampanha;
-    if (!termo) {
-      resultadosCampanha = [];
-      desenharCampanha();
-      $('resultado-campanhas').textContent = 'Escreva o nome ou o código do produto.';
-      return;
-    }
-    $('resultado-campanhas').textContent = 'Buscando…';
-    api('/v1/loja/catalogo/produtos?busca=' + encodeURIComponent(termo)).then(function (pagina) {
+    var pagina = mais === true ? paginaCampanha + 1 : 1;
+    var consulta = ['pagina=' + pagina];
+    if (termo) consulta.push('busca=' + encodeURIComponent(termo));
+    if (categoria) consulta.push('categoria=' + encodeURIComponent(categoria));
+    $('resultado-campanhas').textContent = 'Carregando produtos…';
+    $('btn-cmp-mais').disabled = true;
+    api('/v1/loja/catalogo/produtos?' + consulta.join('&')).then(function (r) {
       if (minha !== buscaCampanha) return;
-      resultadosCampanha = (pagina.itens || []).map(resumoDoProduto);
+      var novos = (r.itens || []).map(resumoDoProduto);
+      if (pagina > 1) {
+        var ja = new Set(resultadosCampanha.map(function (p) { return p.id; }));
+        resultadosCampanha = resultadosCampanha.concat(novos.filter(function (p) { return !ja.has(p.id); }));
+      } else {
+        resultadosCampanha = novos;
+        $('cmp-resultados').scrollTop = 0;
+      }
+      paginaCampanha = pagina;
+      $('btn-cmp-mais').hidden = !r.temMais;
+      $('btn-cmp-mais').disabled = false;
       desenharCampanha();
       $('resultado-campanhas').textContent = resultadosCampanha.length ? '' : 'Nenhum produto encontrado.';
     }, function (erro) {
-      if (minha === buscaCampanha) $('resultado-campanhas').textContent = mensagemDeErro(erro);
+      if (minha !== buscaCampanha) return;
+      $('btn-cmp-mais').disabled = false;
+      listaCampanhaLida = false; // tenta de novo na próxima visita à aba
+      $('resultado-campanhas').textContent = erro.codigo === 'SEM_INTEGRACAO' || erro.status === 409 ? 'Configure a integração para ver os produtos.' : mensagemDeErro(erro);
     });
   }
 
-  $('btn-cmp-buscar').addEventListener('click', buscarCampanha);
+  $('btn-cmp-buscar').addEventListener('click', function () { buscarCampanha(false); });
+  $('btn-cmp-mais').addEventListener('click', function () { buscarCampanha(true); });
+  $('cmp-categoria').addEventListener('change', function () { buscarCampanha(false); });
   $('cmp-busca').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); buscarCampanha(); }
+    if (e.key === 'Enter') { e.preventDefault(); buscarCampanha(false); }
   });
   $('btn-cancelar-campanha').addEventListener('click', function () {
     limparFormularioCampanha();

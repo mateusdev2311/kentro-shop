@@ -777,6 +777,32 @@ describe('abas de configuração do Admin', () => {
       expect(t.visivel('cmp-produtos-vazio')).toBe(true);
     });
 
+    it('ao abrir a aba, o catálogo já aparece em lista: filtra por categoria e carrega mais páginas', async () => {
+      t = await abrir({
+        'GET /v1/loja/links-campanha': lista([]),
+        'GET /v1/loja/catalogo/categorias': { status: 200, body: [{ id: '1', nome: 'Bebidas' }, { id: '2', nome: 'Lanches' }] },
+        'GET /v1/loja/catalogo/produtos': { status: 200, body: { itens: [produto('A', 'Coca Cola'), produto('B', 'Guaraná')], temMais: true } },
+      });
+      await t.clicar('botao-aba-campanhas');
+      await t.esperar(5);
+      const chamadasLista = () => t.chamadas.filter((c) => c.method === 'GET' && new URL(c.url).pathname === '/v1/loja/catalogo/produtos').map((c) => new URL(c.url).search);
+      expect(chamadasLista()).toEqual(['?pagina=1']);
+      expect(t.document.querySelector('[data-campanha-resultado="A"]')!.textContent).toContain('Coca Cola');
+      expect(t.document.querySelector('[data-campanha-resultado="B"]')).not.toBeNull();
+      const opcoes = [...(t.document.getElementById('cmp-categoria') as HTMLSelectElement).options].map((o) => o.textContent);
+      expect(opcoes).toEqual(['Todas as categorias', 'Bebidas', 'Lanches']);
+      expect(t.visivel('btn-cmp-mais')).toBe(true);
+
+      escolher(t, 'cmp-categoria', '2');
+      await t.esperar(5);
+      await t.clicar('btn-cmp-mais');
+      await t.esperar(5);
+      expect(chamadasLista()).toEqual(['?pagina=1', '?pagina=1&categoria=2', '?pagina=2&categoria=2']);
+
+      (t.document.querySelector('[data-campanha-resultado="B"] button') as HTMLButtonElement).click();
+      expect(t.document.querySelector('[data-campanha-produto="B"]')!.textContent).toContain('Guaraná');
+    });
+
     it('edita os produtos do link (o endereço continua), desliga e remove com confirmação', async () => {
       t = await abrir({
         'GET /v1/loja/links-campanha': lista([link]),

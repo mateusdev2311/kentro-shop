@@ -89,6 +89,18 @@ describe('ClienteHttpConector', () => {
     await expect(pedir()).rejects.toEqual(new RecusadoPelaPlataforma('SKU inválido'));
   });
 
+  it('400 com lista de erros [{ code, message }]: junta as mensagens e guarda os códigos para o conector', async () => {
+    const corpo = [
+      { code: 'PEDIDO_CEP_INVALIDO', message: 'O campo entrega.cep deve ter 8 dígitos.' },
+      { code: 'PEDIDO_SEM_PAGAMENTOS', message: 'O pedido deve ter ao menos um pagamento.' },
+    ];
+    const { pedir } = montar([{ status: 400, corpo }]);
+    const erro = await pedir().catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(RecusadoPelaPlataforma);
+    expect((erro as RecusadoPelaPlataforma).message).toBe('O campo entrega.cep deve ter 8 dígitos. O pedido deve ter ao menos um pagamento.');
+    expect((erro as RecusadoPelaPlataforma).codigos).toEqual(['PEDIDO_CEP_INVALIDO', 'PEDIDO_SEM_PAGAMENTOS']);
+  });
+
   it('plataforma que não responde estoura o timeout e vira indisponível', async () => {
     const { pedir, registros } = montar(['pendurar'], 30);
     await expect(pedir()).rejects.toBeInstanceOf(PlataformaIndisponivel);
